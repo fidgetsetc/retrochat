@@ -1,0 +1,20 @@
+plugins { id("com.android.application") }
+android {
+    namespace = "io.github.example.recentstweaks"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "io.github.example.recentstweaks"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 2
+        versionName = "0.2"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    compileOnly("io.github.libxposed:api:101.0.1")
+    implementation("io.github.libxposed:service:101.0.0")
+}
