@@ -1,16 +1,9 @@
-# Recents Studio
-LSPosed module for Android 11 that rearranges and restyles Recents (Launcher3 / Pixel Launcher Quickstep).
+# Overlay Toggler
+Enable and disable runtime overlays on a rooted Android 11 device.
 
-## Build
-Push these files (including `.github`) to a GitHub repo. Open Actions > Build APK and download the artifact.
+1. Push this folder to a new GitHub repository.
+2. Open Actions > Build APK, then download the `overlay-toggler` artifact.
+3. Unzip, install the APK and grant root when asked.
 
-## Install
-1. Install the APK, enable it in LSPosed for your launcher.
-2. Force stop the launcher or reboot.
-3. Open Recents Studio and pick a preset. Changes apply the next time Recents draws.
-
-## Limits
-- Presets imitate the layouts of older Recents, not their headers, labels or close buttons.
-- Scrolling stays horizontal in every layout; swipe a card up to dismiss.
-- Third-party and OEM launchers (One UI, MIUI) are not supported.
-- Debug builds from CI are signed with a new key each run: uninstall before updating.
+Tap an overlay to apply or unapply it. If SystemUI misbehaves:
+`adb shell cmd overlay disable --user current <package>`
