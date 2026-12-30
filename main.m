@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <sqlite3.h>
+#import <sys/sysctl.h>
 #define D [NSUserDefaults standardUserDefaults]
 #define RGB(r,g,b) [UIColor colorWithRed:r/255. green:g/255. blue:b/255. alpha:1]
 #define STYLE [D integerForKey:@"style"]
@@ -62,10 +63,14 @@ static void OpenDB(void){
   NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/knowledge.db"];
   sqlite3_open(path.UTF8String,&DB);
   Run(@"CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,text TEXT)",nil);
-  if([D integerForKey:@"seed"]>=2) return;
+  if([D integerForKey:@"seed"]>=3) return;
+    Run(@"DELETE FROM notes WHERE text=?",@"iPhone 4s: released October 2011, Apple A5 chip, 512 MB RAM, 3.5-inch 960x640 screen, 30-pin connector, 8 MP camera, introduced Siri. iOS 9 is its last major version.");
+    Run(@"DELETE FROM notes WHERE text=?",@"On iOS 9, many current apps and websites fail because they need newer iOS versions or newer security certificates.");
+    Run(@"DELETE FROM notes WHERE text=?",@"Restart an iPhone 4s: hold Sleep/Wake and slide to power off. Force restart: hold Sleep/Wake and Home until the Apple logo.");
+    Run(@"DELETE FROM notes WHERE text=?",@"DFU mode on iPhone 4s: connected to a computer, hold Sleep/Wake and Home about 10 seconds, release Sleep/Wake, keep holding Home until the computer detects it. The screen stays black.");
   NSString *seed=[NSString stringWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"knowledge" ofType:@"txt"] encoding:NSUTF8StringEncoding error:nil];
   for(NSString *l in [seed componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) SELECT ?1 WHERE NOT EXISTS(SELECT 1 FROM notes WHERE text=?1)",l);
-  [D setInteger:2 forKey:@"seed"]; }
+  [D setInteger:3 forKey:@"seed"]; }
 static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; for(NSArray *n in Notes()) [s appendFormat:@"%@\n",n[1]]; return s; }
 
 @interface NotesList:UITableViewController<UIAlertViewDelegate> @end
@@ -86,6 +91,16 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
 -(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)s forRowAtIndexPath:(NSIndexPath*)i{
   Run([NSString stringWithFormat:@"DELETE FROM notes WHERE id=%@",Notes()[i.row][0]],nil); [t reloadData]; }
 @end
+
+static NSString *DeviceNote(void){
+  if(![D boolForKey:@"devInfo"]) return @"The user has an iPhone. Its model and iOS version are unknown, so do not assume them; ask if it matters.";
+  char m[64]={0}; size_t n=sizeof(m)-1; sysctlbyname("hw.machine",m,&n,NULL,0); NSString *ident=[NSString stringWithUTF8String:m]?:@"unknown";
+  NSDictionary *names=@{@"iPhone3,1":@"iPhone 4",@"iPhone3,2":@"iPhone 4",@"iPhone3,3":@"iPhone 4",@"iPhone4,1":@"iPhone 4s",
+    @"iPhone5,1":@"iPhone 5",@"iPhone5,2":@"iPhone 5",@"iPhone5,3":@"iPhone 5c",@"iPhone5,4":@"iPhone 5c",@"iPhone6,1":@"iPhone 5s",@"iPhone6,2":@"iPhone 5s",
+    @"iPhone7,1":@"iPhone 6 Plus",@"iPhone7,2":@"iPhone 6",@"iPhone8,1":@"iPhone 6s",@"iPhone8,2":@"iPhone 6s Plus",@"iPhone8,4":@"iPhone SE (1st generation)",
+    @"iPhone9,1":@"iPhone 7",@"iPhone9,2":@"iPhone 7 Plus",@"iPhone9,3":@"iPhone 7",@"iPhone9,4":@"iPhone 7 Plus",
+    @"iPod5,1":@"iPod touch (5th generation)",@"iPod7,1":@"iPod touch (6th generation)"};
+  return [NSString stringWithFormat:@"User's device: %@ (identifier %@), iOS %@.",names[ident]?:[UIDevice currentDevice].model,ident,[UIDevice currentDevice].systemVersion]; }
 
 @interface Editor:UIViewController
 @property NSString *key;
@@ -145,7 +160,7 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   if(!FREE) [models addObject:@[@"Custom endpoint URL",@"edit",@"customURL"]];
   rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
-    @[@"Local knowledge",@"notes",@""]]];
+    @[@"Local knowledge",@"notes",@""],@[@"Share device info with AI",@"switch",@"devInfo"]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
 }
 -(void)viewWillAppear:(BOOL)a{ [super viewWillAppear:a]; [self reload]; }
@@ -220,6 +235,7 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   if(!tries.count){ [self add:@"assistant" text:@"Add an API key in Settings first."]; return; }
   NSMutableString *sys=[NSMutableString stringWithFormat:@"You are a helpful assistant. Today is %@.\n%@\nReference notes:\n%@",[NSDate date],[D stringForKey:@"system"]?:@"",Knowledge()];
   if([D boolForKey:@"memOn"]) [sys appendFormat:@"\nKnown about the user:\n%@\nIf the user shares a new lasting fact about themselves, end with <mem>the fact</mem>. Never store passwords or keys.",[D stringForKey:@"memory"]?:@""];
+  [sys appendFormat:@"\n%@",DeviceNote()];
   NSArray *all=self.chat[@"messages"]; NSUInteger n=MIN(all.count,20);
   NSMutableArray *msgs=[NSMutableArray arrayWithObject:@{@"role":@"system",@"content":sys}];
   [msgs addObjectsFromArray:[all subarrayWithRange:NSMakeRange(all.count-n,n)]];

@@ -4,11 +4,7 @@ These notes were written 29 December 2026. Newer events may be missing, so say s
 2026 Winter Olympics were held in Milan and Cortina, Italy, in February 2026.
 US midterms, 3 November 2026: Democrats won control of both the House and the Senate. The new Congress takes office 3 January 2027. Donald Trump is President; JD Vance is Vice President.
 Next US presidential election: 7 November 2028. Summer Olympics 2028: Los Angeles.
-iPhone 4s: released October 2011, Apple A5 chip, 512 MB RAM, 3.5-inch 960x640 screen, 30-pin connector, 8 MP camera, introduced Siri. iOS 9 is its last major version.
 iOS 6 (2012) used glossy, textured skeuomorphic design. iOS 7 (2013) switched to a flat design. Google introduced Material Design in 2014.
-On iOS 9, many current apps and websites fail because they need newer iOS versions or newer security certificates.
-Restart an iPhone 4s: hold Sleep/Wake and slide to power off. Force restart: hold Sleep/Wake and Home until the Apple logo.
-DFU mode on iPhone 4s: connected to a computer, hold Sleep/Wake and Home about 10 seconds, release Sleep/Wake, keep holding Home until the computer detects it. The screen stays black.
 To save battery: lower brightness, turn off unneeded Location Services and Background App Refresh, enable Airplane Mode when signal is poor.
 Temperature: F = C x 9/5 + 32. C = (F - 32) x 5/9.
 Length: 1 inch = 2.54 cm, 1 foot = 30.48 cm, 1 mile = 1.609 km.
@@ -18,4 +14,6 @@ Speed of light 299,792,458 m/s. Gravity about 9.81 m/s2. Water boils at 100 C at
 Percent change = (new - old) / old x 100. Compound interest: A = P(1 + r/n)^(nt).
 HTTP errors: 400 bad request, 401 bad key, 402 payment needed, 403 forbidden, 404 not found (often a retired model), 429 rate limit, 500-503 server trouble.
 US emergencies: 911. Suicide and crisis lifeline: 988. Poison Control: 1-800-222-1222. In the EU and many other places, 112 reaches emergency services.
-Remember that humans needing professional help should consult an actual real person.
+Restart an iPhone with a Home button (iPhone 6s and earlier): hold Sleep/Wake and slide to power off. Force restart: hold Sleep/Wake and Home until the Apple logo.
+DFU mode on iPhone 6s and earlier: connected to a computer, hold Sleep/Wake and Home about 10 seconds, release Sleep/Wake, keep holding Home until the computer detects it. The screen stays black.
+On old iOS versions, many current apps and websites fail because they need newer iOS versions or newer security certificates.
