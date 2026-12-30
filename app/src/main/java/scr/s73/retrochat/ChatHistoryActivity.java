@@ -25,7 +25,60 @@ public class ChatHistoryActivity extends Activity {
         list.setPadding(12,12,12,12);
         scroll.addView(list);
         setContentView(scroll);
-        refresh();
+        buildHome();
+    }
+
+    private int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
+
+    private void buildHome(){
+        ScrollView scroll=new ScrollView(this);
+        list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16),dp(12),dp(16),dp(20)); scroll.addView(list); setContentView(scroll);
+        TextView heading=new TextView(this); heading.setText("RetroChat");
+        heading.setTextSize(27); heading.setTypeface(null,1); heading.setTextColor(Color.BLACK);
+        heading.setPadding(dp(3),dp(8),dp(3),dp(14)); list.addView(heading);
+        LinearLayout actions=new LinearLayout(this);
+        Button compose=new Button(this); compose.setText("New chat");
+        compose.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+            startActivity(new Intent(ChatHistoryActivity.this,MainActivity.class));
+        }}); actions.addView(compose,new LinearLayout.LayoutParams(0,-2,1));
+        Button settings=new Button(this); settings.setText("Settings");
+        settings.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+            startActivity(new Intent(ChatHistoryActivity.this,SettingsActivity.class));
+        }}); actions.addView(settings,new LinearLayout.LayoutParams(0,-2,1));
+        list.addView(actions);
+        TextView label=new TextView(this); label.setText("Recent chats"); label.setTextSize(13);
+        label.setTypeface(null,1); label.setTextColor(Color.DKGRAY); label.setPadding(dp(4),dp(20),0,dp(8)); list.addView(label);
+        try { chats=new JSONArray(prefs.getString("saved_chats","[]")); } catch(Exception e){ chats=new JSONArray(); }
+        if(chats.length()==0){ TextView empty=new TextView(this); empty.setText("No chats yet. Start a conversation and it will appear here.");
+            empty.setTextSize(15); empty.setTextColor(Color.DKGRAY); empty.setPadding(dp(4),dp(8),dp(4),dp(8)); list.addView(empty); return; }
+        for(int i=0;i<chats.length();i++){
+            final JSONObject chat=chats.optJSONObject(i); if(chat==null)continue;
+            final String id=chat.optString("id");
+            LinearLayout row=new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8),dp(7),dp(4),dp(7));
+            TextView name=new TextView(this); name.setText(chat.optString("title","Untitled chat"));
+            name.setTextSize(16); name.setTextColor(Color.BLACK);
+            row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+            Button open=new Button(this); open.setText("Open");
+            open.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+                Intent intent=new Intent(ChatHistoryActivity.this,MainActivity.class);
+                intent.putExtra("history",chat.optJSONArray("messages").toString());
+                intent.putExtra("chat_id",id); intent.putExtra("chat_title",chat.optString("title","Chat"));
+                startActivity(intent);
+            }}); row.addView(open);
+            Button delete=new Button(this); delete.setText("×");
+            delete.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+                new AlertDialog.Builder(ChatHistoryActivity.this).setTitle("Delete saved chat?")
+                    .setMessage(chat.optString("title","Untitled chat"))
+                    .setNegativeButton("Cancel",null)
+                    .setPositiveButton("Delete",new android.content.DialogInterface.OnClickListener(){
+                        public void onClick(android.content.DialogInterface d,int w){ removeChat(id); buildHome(); }
+                    }).show();
+            }}); row.addView(delete); list.addView(row);
+            View divider=new View(this); divider.setBackgroundColor(Color.LTGRAY);
+            list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        }
     }
 
     private void refresh(){
