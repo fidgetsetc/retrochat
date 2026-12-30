@@ -1,6 +1,6 @@
 # RetroChat Android (experimental)
 
-Separate experimental Android implementation. It does not replace the iOS app or its releases.
+Android implementation, distributed alongside the iOS build in the shared GitHub Releases.
 
 ## Compatibility target
 
@@ -17,7 +17,7 @@ The minimum SDK is an intended compatibility baseline, not proof of runtime comp
 - Dedicated Settings activity, separate from the conversation screen
 - Theme choices: Blue, Midnight, Purple, Green, Sunset, Rose, and Slate
 - Automatically saved conversations
-- Saved chats screen to reopen or delete conversations
+- Home screen showing recent chats, with new-chat and settings shortcuts
 - Per-provider API key, model, and endpoint settings
 - Provider presets: OpenAI, Google, OpenRouter, Groq, Mistral, and Custom
 - System instructions and generation controls: temperature, top-p, max tokens, frequency penalty, and presence penalty
@@ -40,7 +40,7 @@ Open this branch in Android Studio with a compatible JDK 17 and Android SDK, or 
 gradle assembleDebug
 ```
 
-GitHub Actions builds an APK on pushes to `experimental-android`. Configure the repository Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to sign release APKs with the persistent project keystore. When those secrets are absent, the workflow falls back to an install-only debug APK. The APK is uploaded as a workflow artifact, not published as a release.
+GitHub Actions builds an APK alongside the iOS packages for shared releases. Configure the repository Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to sign release APKs with the persistent project keystore. When those secrets are absent, the workflow falls back to an install-only debug APK. The APK is attached to the same rolling and tagged releases as the iOS IPA and DEB.
 
 ## Known limitations
 
