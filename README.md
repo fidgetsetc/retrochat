@@ -15,3 +15,6 @@ Local knowledge is an SQLite database on the device (Documents/knowledge.db). Ad
 
 ## Notes
 Keys are stored unencrypted in app preferences. TLS errors on iOS 9 can mean a server's root certificate is too new for the device.
+
+## Releases
+Each push to the default branch replaces the `rolling` pre-release with the new .ipa and .deb.

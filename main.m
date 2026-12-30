@@ -15,7 +15,9 @@ static NSString *URLFor(NSString *p){
    @"Mistral":@"https://api.mistral.ai/v1/chat/completions"}[p];
 }
 static NSString *K(NSString *a,NSString *p){ return [a stringByAppendingString:p]; }
-static UIColor *Accent(void){ NSArray *c=@[RGB(0,122,255),RGB(233,30,99),RGB(76,175,80),RGB(255,149,0),RGB(156,39,176),RGB(0,150,136)]; return c[[D integerForKey:@"accent"]%6]; }
+static UIColor *Hex(NSInteger v){ return RGB(((v>>16)&255),((v>>8)&255),(v&255)); }
+static UIColor *Accent(void){ return Hex([D integerForKey:@"color"]); }
+static UIColor *On(void){ NSInteger v=[D integerForKey:@"color"]; return (((v>>16)&255)*299+((v>>8)&255)*587+(v&255)*114)/1000>165?[UIColor blackColor]:[UIColor whiteColor]; }
 static UIColor *BG(void){ if(DARK) return RGB(24,24,28); return STYLE==0?RGB(217,222,230):STYLE==2?RGB(238,238,238):[UIColor whiteColor]; }
 static UIColor *Card(void){ return DARK?RGB(44,44,50):[UIColor whiteColor]; }
 static UIColor *Text(void){ return DARK?[UIColor whiteColor]:[UIColor blackColor]; }
@@ -35,11 +37,12 @@ static UIImage *Gloss(UIColor *c,CGFloat h,CGFloat radius){
 static void Theme(UINavigationController *n){
   UINavigationBar *b=n.navigationBar; BOOL flat=STYLE==1;
   [b setBackgroundImage:nil forBarMetrics:UIBarMetricsDefault];
-  b.translucent=NO; b.barStyle=(DARK||!flat)?UIBarStyleBlack:UIBarStyleDefault;
+  UIColor *on=(STYLE==0&&DARK)?[UIColor whiteColor]:On();
+  b.translucent=NO; b.barStyle=(flat?DARK:![on isEqual:[UIColor blackColor]])?UIBarStyleBlack:UIBarStyleDefault;
   b.barTintColor=STYLE==2?Accent():(DARK?RGB(35,35,40):nil);
-  b.tintColor=flat?Accent():[UIColor whiteColor];
+  b.tintColor=flat?Accent():on;
   if(STYLE==0) [b setBackgroundImage:[Gloss(DARK?RGB(45,45,52):Accent(),64,0) resizableImageWithCapInsets:UIEdgeInsetsZero] forBarMetrics:UIBarMetricsDefault];
-  b.titleTextAttributes=@{NSForegroundColorAttributeName:flat?Text():[UIColor whiteColor]};
+  b.titleTextAttributes=@{NSForegroundColorAttributeName:flat?Text():on};
   b.layer.shadowOpacity=STYLE==2?.4:0; b.layer.shadowOffset=CGSizeMake(0,2);
 }
 
@@ -57,12 +60,12 @@ static NSArray *Notes(void){ NSMutableArray *a=[NSMutableArray array]; sqlite3_s
   sqlite3_finalize(q); return a; }
 static void OpenDB(void){
   NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/knowledge.db"];
-  BOOL fresh=![[NSFileManager defaultManager] fileExistsAtPath:path];
   sqlite3_open(path.UTF8String,&DB);
   Run(@"CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,text TEXT)",nil);
-  if(!fresh) return;
+  if([D integerForKey:@"seed"]>=2) return;
   NSString *seed=[NSString stringWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"knowledge" ofType:@"txt"] encoding:NSUTF8StringEncoding error:nil];
-  for(NSString *l in [seed componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) VALUES(?)",l); }
+  for(NSString *l in [seed componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) SELECT ?1 WHERE NOT EXISTS(SELECT 1 FROM notes WHERE text=?1)",l);
+  [D setInteger:2 forKey:@"seed"]; }
 static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; for(NSArray *n in Notes()) [s appendFormat:@"%@\n",n[1]]; return s; }
 
 @interface NotesList:UITableViewController<UIAlertViewDelegate> @end
@@ -96,6 +99,43 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
 -(void)viewWillDisappear:(BOOL)a{ [D setObject:tv.text forKey:self.key]; }
 @end
 
+@interface ThemeList:UITableViewController @end
+@implementation ThemeList
+-(void)apply{ Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData]; }
+-(void)viewDidLoad{ [super viewDidLoad]; self.title=@"Theme"; [self apply]; }
+-(NSInteger)numberOfSectionsInTableView:(UITableView*)t{ return 2; }
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return s?2:3; }
+-(NSString*)tableView:(UITableView*)t titleForHeaderInSection:(NSInteger)s{ return s?@"Appearance":@"Design"; }
+-(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{ UITableViewCell *c=[UITableViewCell new];
+  c.textLabel.text=(i.section?@[@"Light",@"Dark"]:@[@"iOS 6",@"iOS 7+",@"Material (beta)"])[i.row]; c.textLabel.textColor=Text(); c.backgroundColor=Card();
+  if(i.row==(i.section?(NSInteger)DARK:STYLE)) c.accessoryType=UITableViewCellAccessoryCheckmark; return c; }
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
+  if(i.section) [D setBool:i.row==1 forKey:@"dark"]; else [D setInteger:i.row forKey:@"style"]; [self apply]; }
+@end
+
+@interface ColorPicker:UIViewController<UITextFieldDelegate> @end
+@implementation ColorPicker { UITextField *hex; NSMutableArray *sliders; }
+-(void)viewDidLoad{ [super viewDidLoad]; self.title=@"Accent colour"; self.edgesForExtendedLayout=0; self.view.backgroundColor=BG();
+  CGFloat w=self.view.bounds.size.width, left=(w-304)/2;
+  hex=[[UITextField alloc] initWithFrame:CGRectMake(left,10,304,32)]; hex.borderStyle=UITextBorderStyleRoundedRect; hex.textAlignment=NSTextAlignmentCenter;
+  hex.delegate=self; hex.returnKeyType=UIReturnKeyDone; hex.autocorrectionType=UITextAutocorrectionTypeNo; [self.view addSubview:hex];
+  int colors[]={0x007AFF,0x5AC8FA,0x009688,0x4CAF50,0x8BC34A,0xFFCC00, 0xFF9500,0xFF5722,0xF44336,0xE91E63,0x9C27B0,0x673AB7, 0x3F51B5,0x1F3A5F,0x795548,0x607D8B,0x8E8E93,0x222222};
+  for(int i=0;i<18;i++){ UIButton *b=[[UIButton alloc] initWithFrame:CGRectMake(left+(i%6)*52,54+(i/6)*52,44,44)];
+    b.backgroundColor=Hex(colors[i]); b.tag=colors[i]; b.layer.cornerRadius=8; [b addTarget:self action:@selector(swatch:) forControlEvents:UIControlEventTouchUpInside]; [self.view addSubview:b]; }
+  sliders=[NSMutableArray array]; NSArray *tints=@[[UIColor redColor],[UIColor greenColor],[UIColor blueColor]];
+  for(int i=0;i<3;i++){ UISlider *v=[[UISlider alloc] initWithFrame:CGRectMake(left,218+i*44,304,32)]; v.maximumValue=255; v.minimumTrackTintColor=tints[i];
+    [v addTarget:self action:@selector(slide) forControlEvents:UIControlEventValueChanged]; [sliders addObject:v]; [self.view addSubview:v]; }
+  [self pick:[D integerForKey:@"color"]]; }
+-(void)pick:(NSInteger)v{ [D setInteger:v forKey:@"color"];
+  for(int i=0;i<3;i++) [(UISlider*)sliders[i] setValue:(v>>(16-8*i))&255];
+  hex.text=[NSString stringWithFormat:@"#%06lX",(long)v]; hex.backgroundColor=Accent(); hex.textColor=On(); Theme(self.navigationController); }
+-(void)swatch:(UIButton*)b{ [hex resignFirstResponder]; [self pick:b.tag]; }
+-(void)slide{ NSInteger v=0; for(UISlider *x in sliders) v=(v<<8)|(NSInteger)x.value; [self pick:v]; }
+-(BOOL)textFieldShouldReturn:(UITextField*)f{ [f resignFirstResponder]; return YES; }
+-(void)textFieldDidEndEditing:(UITextField*)f{ NSString *t=[f.text stringByReplacingOccurrencesOfString:@"#" withString:@""]; unsigned v=0;
+  NSScanner *x=[NSScanner scannerWithString:t]; BOOL ok=t.length==6&&[x scanHexInt:&v]&&x.isAtEnd; [self pick:ok?v:[D integerForKey:@"color"]]; }
+@end
+
 @interface Settings:UITableViewController @end
 @implementation Settings { NSArray *rows; }
 -(instancetype)init{ self=[super initWithStyle:UITableViewStyleGrouped]; self.title=@"Settings"; return self; }
@@ -103,7 +143,7 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   NSMutableArray *keys=[NSMutableArray array], *models=[NSMutableArray array];
   for(NSString *p in Providers()){ [keys addObject:@[K(p,@" API keys (one per line)"),@"edit",K(@"keys",p)]]; [models addObject:@[K(p,@" model"),@"edit",K(@"model",p)]]; }
   if(!FREE) [models addObject:@[@"Custom endpoint URL",@"edit",@"customURL"]];
-  rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Dark mode",@"switch",@"dark"],@[@"Design",@"cycle",@"style"],@[@"Accent colour",@"cycle",@"accent"]],
+  rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
     @[@"Local knowledge",@"notes",@""]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
@@ -117,8 +157,8 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   c.textLabel.text=r[0]; c.textLabel.font=[UIFont systemFontOfSize:15]; c.backgroundColor=Card(); c.textLabel.textColor=Text();
   if([r[1] isEqual:@"switch"]){ UISwitch *s=[UISwitch new]; s.on=[D boolForKey:r[2]]; s.onTintColor=Accent(); s.tag=i.section*100+i.row;
     [s addTarget:self action:@selector(flip:) forControlEvents:UIControlEventValueChanged]; c.accessoryView=s; }
-  else if([r[2] isEqual:@"style"]) c.detailTextLabel.text=@[@"iOS 6",@"iOS 7+",@"Material (beta)"][STYLE];
-  else if([r[2] isEqual:@"accent"]) c.detailTextLabel.text=@[@"Blue",@"Pink",@"Green",@"Orange",@"Purple",@"Teal"][[D integerForKey:@"accent"]];
+  else if([r[1] isEqual:@"theme"]){ c.detailTextLabel.text=[NSString stringWithFormat:@"%@, %@",@[@"iOS 6",@"iOS 7+",@"Material"][STYLE],DARK?@"Dark":@"Light"]; c.accessoryType=UITableViewCellAccessoryDisclosureIndicator; }
+  else if([r[1] isEqual:@"color"]){ c.detailTextLabel.text=@"●"; c.detailTextLabel.textColor=Accent(); c.accessoryType=UITableViewCellAccessoryDisclosureIndicator; }
   else c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
   return c;
 }
@@ -127,7 +167,8 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   [self reload]; }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row]; [t deselectRowAtIndexPath:i animated:YES];
-  if([r[1] isEqual:@"cycle"]){ [D setInteger:([D integerForKey:r[2]]+1)%([r[2] isEqual:@"style"]?3:6) forKey:r[2]]; [self reload]; }
+  if([r[1] isEqual:@"theme"]) [self.navigationController pushViewController:[ThemeList new] animated:YES];
+  else if([r[1] isEqual:@"color"]) [self.navigationController pushViewController:[ColorPicker new] animated:YES];
   else if([r[1] isEqual:@"edit"]){ Editor *e=[Editor new]; e.key=r[2]; e.title=r[0]; [self.navigationController pushViewController:e animated:YES]; }
   else if([r[1] isEqual:@"notes"]){ NotesList *v=[NotesList new]; v.title=r[0]; [self.navigationController pushViewController:v animated:YES]; }
 }
@@ -141,9 +182,9 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG(); table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
   bar=[UIView new]; bar.backgroundColor=Card();
   field=[UITextField new]; field.borderStyle=UITextBorderStyleRoundedRect; field.placeholder=@"Message"; field.textColor=[UIColor blackColor];
-  send=[UIButton buttonWithType:UIButtonTypeCustom]; [send setTitle:@"Send" forState:0];
+  send=[UIButton buttonWithType:UIButtonTypeCustom]; [send setTitle:@"Send" forState:0]; [send setTitleColor:On() forState:0];
   [send setBackgroundImage:[Gloss(Accent(),32,STYLE==2?2:8) resizableImageWithCapInsets:UIEdgeInsetsMake(0,8,0,8)] forState:0];
-  if(STYLE!=0){ [send setBackgroundImage:nil forState:0]; send.backgroundColor=STYLE==2?Accent():nil; [send setTitleColor:STYLE==1?Accent():[UIColor whiteColor] forState:0]; send.layer.cornerRadius=STYLE==2?16:0; }
+  if(STYLE!=0){ [send setBackgroundImage:nil forState:0]; send.backgroundColor=STYLE==2?Accent():nil; [send setTitleColor:STYLE==1?Accent():On() forState:0]; send.layer.cornerRadius=STYLE==2?16:0; }
   [send addTarget:self action:@selector(send) forControlEvents:UIControlEventTouchUpInside];
   [bar addSubview:field]; [bar addSubview:send]; [self.view addSubview:table]; [self.view addSubview:bar];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
@@ -166,7 +207,7 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
   if(STYLE==0){ UIImageView *g=[[UIImageView alloc] initWithImage:[Gloss(col,b.frame.size.height,16) resizableImageWithCapInsets:UIEdgeInsetsMake(0,16,0,16)]]; g.frame=b.bounds; b.backgroundColor=nil; [b addSubview:g]; }
   if(STYLE!=1){ b.layer.shadowOpacity=.3; b.layer.shadowRadius=1; b.layer.shadowOffset=CGSizeMake(0,1); }
   else if(!me&&!DARK) b.backgroundColor=RGB(229,229,234);
-  UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),ceil(z.height))]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=m[@"content"]; l.textColor=me?[UIColor whiteColor]:Text();
+  UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),ceil(z.height))]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=m[@"content"]; l.textColor=me?On():Text();
   [b addSubview:l]; [c.contentView addSubview:b]; return c;
 }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [UIPasteboard generalPasteboard].string=self.chat[@"messages"][i.row][@"content"]; }
@@ -230,7 +271,7 @@ static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; f
 @end
 @implementation App
 -(BOOL)application:(UIApplication*)a didFinishLaunchingWithOptions:(NSDictionary*)o{
-  [D registerDefaults:@{@"modelGoogle":@"gemini-3-flash-preview",@"modelOpenRouter":@"openrouter/free"}];
+  [D registerDefaults:@{@"color":@0x007AFF,@"modelGoogle":@"gemini-3-flash-preview",@"modelOpenRouter":@"openrouter/free"}];
   Chats=(__bridge_transfer NSMutableArray*)CFPropertyListCreateDeepCopy(NULL,(__bridge CFPropertyListRef)([NSArray arrayWithContentsOfFile:ChatsPath()]?:@[]),kCFPropertyListMutableContainers);
   OpenDB();
   self.window=[[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
