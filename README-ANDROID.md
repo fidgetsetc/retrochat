@@ -40,7 +40,7 @@ Open this branch in Android Studio with a compatible JDK 17 and Android SDK, or 
 gradle assembleDebug
 ```
 
-GitHub Actions is configured to build a debug APK on pushes to `experimental-android`. The APK is uploaded as a workflow artifact, not published as a release.
+GitHub Actions builds an APK on pushes to `experimental-android`. Configure the repository Actions secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to sign release APKs with the persistent project keystore. When those secrets are absent, the workflow falls back to an install-only debug APK. The APK is uploaded as a workflow artifact, not published as a release.
 
 ## Known limitations
 
