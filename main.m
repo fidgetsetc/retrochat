@@ -313,7 +313,7 @@ static void ApplySettings(NSDictionary *s){
   if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. Provider order and key-line order determine retry order. A Google key with billing turned on can still be charged.";
   if(s==1) return @"Keys are stored unencrypted on this device.";
   if(s==3) return [NSString stringWithFormat:@"Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat %@ by s73.scr",VERSION];
-  if(s==4) return @"Off checks stable releases only. On also includes rolling pre-releases.";
+  if(s==4) return @"Stable checks manually published stable-v* tags. Rolling checks rolling builds. Changing channels checks the selected channel.";
   if(s==5) return @"The file includes your API keys, memory and notes, but not chats.";
   return nil; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
