@@ -47,6 +47,6 @@ GitHub Actions is configured to build a debug APK on pushes to `experimental-and
 - Experimental prototype; Android 2.0–4.4 device compatibility has not yet been verified.
 - No attachments, streaming responses, Markdown rendering, chat list, or persistent conversation database yet.
 - API keys are stored in ordinary app preferences, not encrypted storage. Avoid sharing the device or its app data if the key is sensitive.
-- API settings are currently a single active configuration, rather than separate saved credentials and models per provider.
+- API keys, model identifiers, and endpoint URLs are saved separately for each provider. Advanced generation parameters, system instructions, and custom headers are shared across providers.
 - Some providers may reject optional parameters or custom headers.
 - Old Android TLS support may prevent connections to current API hosts.
