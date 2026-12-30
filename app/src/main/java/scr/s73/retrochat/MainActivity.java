@@ -30,6 +30,9 @@ public class MainActivity extends Activity {
 
     private String setting(String key, String fallback) { return prefs.getString(key, fallback); }
     private String provider() { return setting("provider", "OpenAI"); }
+    private String providerValue(String field, String fallback) {
+        return setting(field + "_" + provider(), setting(field, fallback));
+    }
 
     private String defaultEndpoint(String p) {
         if ("Google".equals(p)) return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
@@ -191,7 +194,7 @@ public class MainActivity extends Activity {
             connection.setReadTimeout(integerSetting("read_timeout", 60000));
             connection.setDoOutput(true);
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            connection.setRequestProperty("Authorization", "Bearer " + setting("key", ""));
+            connection.setRequestProperty("Authorization", "Bearer " + providerValue("key", ""));
             String org = setting("organization", "");
             if (org.length() > 0) connection.setRequestProperty("OpenAI-Organization", org);
             String referer = setting("http_referer", "");
@@ -323,6 +326,7 @@ public class MainActivity extends Activity {
         final EditText connectTimeout = field(form, "Connect timeout in milliseconds", "connect_timeout", "20000", 2, false);
         final EditText readTimeout = field(form, "Response timeout in milliseconds", "read_timeout", "60000", 2, false);
 
+        final String[] lastProvider = new String[] { provider() };
         providers.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             public void onNothingSelected(AdapterView<?> parent) { }
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
