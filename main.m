@@ -260,7 +260,8 @@ static void ApplySettings(NSDictionary *s){
     long long best=BUILD_STAMP; NSString *found=nil;
     for(NSDictionary *r in j){
       NSString *body=[r[@"body"] isKindOfClass:[NSString class]]?r[@"body"]:@"";
-      NSString *tag=[r[@"tag_name"] isKindOfClass:[NSString class]]?r[@"tag_name"]:@""; BOOL channelMatch=rolling?([tag hasPrefix:@"rolling-"]||[r[@"prerelease"] boolValue]):[tag hasPrefix:@"stable-v"];\n       NSRange at=[body rangeOfString:@"build-stamp: "]; if(!channelMatch||at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
+      NSString *tag=[r[@"tag_name"] isKindOfClass:[NSString class]]?r[@"tag_name"]:@""; BOOL channelMatch=rolling?([tag hasPrefix:@"rolling-"]||[r[@"prerelease"] boolValue]):[tag hasPrefix:@"stable-v"];
+       NSRange at=[body rangeOfString:@"build-stamp: "]; if(!channelMatch||at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
       long long stamp=[[body substringFromIndex:NSMaxRange(at)] longLongValue]; if(stamp<=best) continue;
       for(NSDictionary *f in r[@"assets"]){ NSString *u=f[@"browser_download_url"];
         if([u hasPrefix:REPO]&&[u hasSuffix:deb?@".deb":@".ipa"]){ found=u; best=stamp; } } }
