@@ -265,7 +265,7 @@ static BOOL IsImageFile(NSString *path){
 static BOOL IsPDFFile(NSString *path){ return [[[path pathExtension] lowercaseString] isEqual:@"pdf"]; }
 static BOOL IsTextFile(NSString *path){
   NSString *e=[[path pathExtension] lowercaseString];
-  return [@[@"txt",@"text",@"md",@"markdown",@"csv",@"tsv",@"json",@"xml",@"html",@"htm",@"css",@"js",@"m",@"h",@"c",@"cc",@"cpp",@"hpp",@"sh",@"bash",@"zsh",@"log",@"plist",@"yaml",@"yml",@"ini",@"cfg",@"conf",@"py",@"rb",@"java",@"swift",@"sql",@"diff",@"patch",@"toml",@"properties",@"gradle",@"kt",@"rs",@"go",@"php",@"rb",@" Makefile"] containsObject:e] || [[path lastPathComponent] isEqual:@"Makefile"];
+  return [@[@"txt",@"text",@"md",@"markdown",@"csv",@"tsv",@"json",@"xml",@"html",@"htm",@"css",@"js",@"m",@"h",@"c",@"cc",@"cpp",@"hpp",@"sh",@"bash",@"zsh",@"log",@"plist",@"yaml",@"yml",@"ini",@"cfg",@"conf",@"py",@"rb",@"java",@"swift",@"sql",@"diff",@"patch",@"toml",@"properties",@"gradle",@"kt",@"rs",@"go",@"php"] containsObject:e] || [[path lastPathComponent] isEqual:@"Makefile"];
 }
 static BOOL IsSupportedAttachment(NSString *path){ return IsImageFile(path)||IsPDFFile(path)||IsTextFile(path); }
 static NSString *Base64(NSData *data){
@@ -290,7 +290,7 @@ static void AddImagePart(NSMutableArray *parts,UIImage *image){
   [parts addObject:@{@"type":@"image_url",@"image_url":@{@"url":url}}];
 }
 static void AddPDFParts(NSMutableArray *parts,NSString *path){
-  CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path]);
+  CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path]);
   if(!doc) return;
   size_t count=MIN((size_t)5,CGPDFDocumentGetNumberOfPages(doc));
   for(size_t i=1;i<=count;i++){
