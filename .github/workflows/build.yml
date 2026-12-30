@@ -40,8 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete rolling --yes --cleanup-tag || true
-          gh release create rolling packages/* --prerelease --target "$GITHUB_SHA" --title "Rolling build" --notes "Built from $GITHUB_SHA"
+          timestamp="$(date -u +%Y%m%d-%H%M%S)"
+          tag="rolling-$timestamp"
+          gh release create "$tag" packages/* --prerelease --target "$GITHUB_SHA" --title "Rolling build $timestamp UTC" --notes "Built from $GITHUB_SHA at $timestamp UTC"
       - name: Publish release
         if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         env:
