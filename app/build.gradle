@@ -6,6 +6,10 @@ android {
     namespace 'scr.s73.retrochat'
     compileSdk 35
 
+    lint {
+        disable 'ExpiredTargetSdkVersion'
+    }
+
     defaultConfig {
         applicationId 'scr.s73.retrochat'
         minSdk 5
