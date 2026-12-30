@@ -2,6 +2,7 @@ package scr.s73.retrochat;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -21,8 +22,6 @@ public class SettingsActivity extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("retrochat", MODE_PRIVATE);
         activeProvider = prefs.getString("provider", "OpenAI");
-        getWindow().setStatusBarColor(Color.rgb(0, 92, 190));
-
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         page = new LinearLayout(this);
@@ -197,14 +196,16 @@ public class SettingsActivity extends Activity {
 
     private void chooseProvider() {
         new AlertDialog.Builder(this).setTitle("API provider")
-            .setSingleChoiceItems(providers, indexOf(providers,activeProvider), (dialog, which) -> {
-                activeProvider = providers[which];
-                prefs.edit().putString("provider",activeProvider)
-                    .putString("endpoint",prefs.getString("endpoint_"+activeProvider,defaultEndpoint(activeProvider)))
-                    .putString("model",model(activeProvider))
-                    .putString("key",keys(activeProvider)).commit();
-                dialog.dismiss();
-                render();
+            .setSingleChoiceItems(providers, indexOf(providers,activeProvider), new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    activeProvider = providers[which];
+                    prefs.edit().putString("provider",activeProvider)
+                        .putString("endpoint",prefs.getString("endpoint_"+activeProvider,defaultEndpoint(activeProvider)))
+                        .putString("model",model(activeProvider))
+                        .putString("key",keys(activeProvider)).commit();
+                    dialog.dismiss();
+                    render();
+                }
             }).setNegativeButton("Cancel",null).show();
     }
 
@@ -215,10 +216,12 @@ public class SettingsActivity extends Activity {
 
     private void chooseTheme() {
         new AlertDialog.Builder(this).setTitle("Theme")
-            .setSingleChoiceItems(themes,indexOf(themes,prefs.getString("theme","Blue")),(dialog,which)->{
-                prefs.edit().putString("theme",themes[which]).commit();
-                dialog.dismiss();
-                render();
+            .setSingleChoiceItems(themes,indexOf(themes,prefs.getString("theme","Blue")),new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    prefs.edit().putString("theme",themes[which]).commit();
+                    dialog.dismiss();
+                    render();
+                }
             }).setNegativeButton("Cancel",null).show();
     }
 
@@ -231,20 +234,24 @@ public class SettingsActivity extends Activity {
         if (current != -1) input.setText(String.format("#%06X",current & 0xFFFFFF));
         new AlertDialog.Builder(this).setTitle("Accent colour (hex)")
             .setView(input)
-            .setPositiveButton("Save",(dialog,which)->{
-                String value=input.getText().toString().trim().replace("#","");
-                try {
-                    int color = (int)Long.parseLong(value,16);
-                    if (value.length()!=6) throw new NumberFormatException();
-                    prefs.edit().putInt("accent_color",color).commit();
-                } catch(Exception e) {
-                    Toast.makeText(this,"Enter a six-digit hex colour.",Toast.LENGTH_SHORT).show();
+            .setPositiveButton("Save",new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    String value=input.getText().toString().trim().replace("#","");
+                    try {
+                        int color = (int)Long.parseLong(value,16);
+                        if (value.length()!=6) throw new NumberFormatException();
+                        prefs.edit().putInt("accent_color",color).commit();
+                    } catch(Exception e) {
+                        Toast.makeText(SettingsActivity.this,"Enter a six-digit hex colour.",Toast.LENGTH_SHORT).show();
+                    }
+                    render();
                 }
-                render();
             })
-            .setNeutralButton("Use theme default",(dialog,which)->{
-                prefs.edit().remove("accent_color").commit();
-                render();
+            .setNeutralButton("Use theme default",new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    prefs.edit().remove("accent_color").commit();
+                    render();
+                }
             }).setNegativeButton("Cancel",null).show();
     }
 
@@ -259,7 +266,11 @@ public class SettingsActivity extends Activity {
         input.setInputType(multiline ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) : InputType.TYPE_CLASS_TEXT);
         if (multiline) input.setMinLines(4);
         new AlertDialog.Builder(this).setTitle(title).setView(input)
-            .setPositiveButton("Save",(dialog,which)->callback.save(input.getText().toString()))
+            .setPositiveButton("Save",new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    callback.save(input.getText().toString());
+                }
+            })
             .setNegativeButton("Cancel",null).show();
     }
 }
