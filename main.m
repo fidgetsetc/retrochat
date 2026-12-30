@@ -338,7 +338,7 @@ static void ApplySettings(NSDictionary *s){
       [D setObject:DefaultOpenRouterModel() forKey:@"modelOpenRouter"];
     }
   }
-  [self reload]; }
+  [self reload]; if([k isEqual:@"rolling"]) [[Updater shared] check:self manual:YES]; }
 -(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{
   if(a.tag==1){ if(i==1) [self ask:@"Set a password" tag:2 style:UIAlertViewStyleLoginAndPasswordInput]; else if(i==2) [self export:nil]; return; }
   if(a.tag){ if(i==a.cancelButtonIndex) return;
