@@ -11,10 +11,6 @@
             android:label="Settings"
             android:configChanges="keyboardHidden|orientation" />
         <activity
-            android:name=".ChatHistoryActivity"
-            android:label="RetroChat"
-            android:configChanges="keyboardHidden|orientation" />
-        <activity
             android:name=".MainActivity"
             android:label="Conversation"
             android:configChanges="keyboardHidden|orientation"
