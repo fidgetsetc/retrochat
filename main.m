@@ -6,7 +6,7 @@
 #define STYLE [D integerForKey:@"style"]
 #define DARK [D boolForKey:@"dark"]
 #define FREE [D boolForKey:@"free"]
-#define VERSION @"1.0"
+#define VERSION @"1.1"
 
 static NSArray *Providers(void){ return FREE?@[@"Google",@"OpenRouter"]:@[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"]; }
 static NSString *URLFor(NSString *p){
@@ -237,7 +237,164 @@ static NSString *DeviceNote(void){
 }
 @end
 
-@interface Chat:UIViewController<UITableViewDataSource,UITableViewDelegate>
+
+// Attachment helpers. Files are copied into the app's Documents directory so chat history
+// remains valid even if the original file is moved or deleted.
+static NSString *AttachmentDirectory(void){
+  NSString *dir=DataPath(@"attachments");
+  [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return dir;
+}
+static NSString *StoreFile(NSString *source,NSString *name){
+  NSString *ext=[[name pathExtension] lowercaseString];
+  NSString *leaf=[[NSProcessInfo processInfo] globallyUniqueString];
+  if(ext.length) leaf=[leaf stringByAppendingPathExtension:ext];
+  NSString *dest=[AttachmentDirectory() stringByAppendingPathComponent:leaf];
+  return [[NSFileManager defaultManager] copyItemAtPath:source toPath:dest error:nil]?dest:nil;
+}
+static NSString *StoreImage(UIImage *image){
+  NSData *data=UIImageJPEGRepresentation(image,.85);
+  if(!data) return nil;
+  NSString *dest=[AttachmentDirectory() stringByAppendingPathComponent:[[[NSProcessInfo processInfo] globallyUniqueString] stringByAppendingPathExtension:@"jpg"]];
+  return [data writeToFile:dest atomically:YES]?dest:nil;
+}
+static BOOL IsImageFile(NSString *path){
+  NSString *e=[[path pathExtension] lowercaseString];
+  return [@[@"jpg",@"jpeg",@"png",@"gif",@"tif",@"tiff",@"bmp"] containsObject:e];
+}
+static BOOL IsPDFFile(NSString *path){ return [[[path pathExtension] lowercaseString] isEqual:@"pdf"]; }
+static BOOL IsTextFile(NSString *path){
+  NSString *e=[[path pathExtension] lowercaseString];
+  return [@[@"txt",@"text",@"md",@"markdown",@"csv",@"tsv",@"json",@"xml",@"html",@"htm",@"css",@"js",@"m",@"h",@"c",@"cc",@"cpp",@"hpp",@"sh",@"bash",@"zsh",@"log",@"plist",@"yaml",@"yml",@"ini",@"cfg",@"conf",@"py",@"rb",@"java",@"swift",@"sql",@"diff",@"patch",@"toml",@"properties",@"gradle",@"kt",@"rs",@"go",@"php",@"rb",@" Makefile"] containsObject:e] || [[path lastPathComponent] isEqual:@"Makefile"];
+}
+static BOOL IsSupportedAttachment(NSString *path){ return IsImageFile(path)||IsPDFFile(path)||IsTextFile(path); }
+static NSString *Base64(NSData *data){
+  static const char table[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const unsigned char *bytes=(const unsigned char *)[data bytes]; NSUInteger n=[data length];
+  NSMutableString *out=[NSMutableString stringWithCapacity:((n+2)/3)*4];
+  for(NSUInteger i=0;i<n;i+=3){
+    unsigned int a=bytes[i], b=i+1<n?bytes[i+1]:0, c=i+2<n?bytes[i+2]:0;
+    char q[4]={table[a>>2],table[((a&3)<<4)|(b>>4)],i+1<n?table[((b&15)<<2)|(c>>6)]:'=',i+2<n?table[c&63]:'='};
+    [out appendFormat:@"%c%c%c%c",q[0],q[1],q[2],q[3]];
+  }
+  return out;
+}
+static void AddImagePart(NSMutableArray *parts,UIImage *image){
+  if(!image) return;
+  CGFloat longest=MAX(image.size.width,image.size.height), scale=longest>1200?1200/longest:1;
+  CGSize size=CGSizeMake(MAX(1,round(image.size.width*scale)),MAX(1,round(image.size.height*scale)));
+  UIGraphicsBeginImageContext(size); [image drawInRect:CGRectMake(0,0,size.width,size.height)];
+  UIImage *small=UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  NSData *data=UIImageJPEGRepresentation(small,.72); if(!data) return;
+  NSString *url=[@"data:image/jpeg;base64," stringByAppendingString:Base64(data)];
+  [parts addObject:@{@"type":@"image_url",@"image_url":@{@"url":url}}];
+}
+static void AddPDFParts(NSMutableArray *parts,NSString *path){
+  CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((CFURLRef)[NSURL fileURLWithPath:path]);
+  if(!doc) return;
+  size_t count=MIN((size_t)5,CGPDFDocumentGetNumberOfPages(doc));
+  for(size_t i=1;i<=count;i++){
+    CGPDFPageRef page=CGPDFDocumentGetPage(doc,i); if(!page) continue;
+    CGRect box=CGPDFPageGetBoxRect(page,kCGPDFMediaBox);
+    CGFloat longest=MAX(box.size.width,box.size.height); if(longest<=0) continue;
+    CGFloat scale=MIN(1.0,1200/longest);
+    CGSize size=CGSizeMake(MAX(1,round(box.size.width*scale)),MAX(1,round(box.size.height*scale)));
+    UIGraphicsBeginImageContext(size); CGContextRef ctx=UIGraphicsGetCurrentContext();
+    CGContextSetRGBFillColor(ctx,1,1,1,1); CGContextFillRect(ctx,CGRectMake(0,0,size.width,size.height));
+    CGContextTranslateCTM(ctx,0,size.height); CGContextScaleCTM(ctx,scale,-scale); CGContextDrawPDFPage(ctx,page);
+    UIImage *image=UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    AddImagePart(parts,image);
+  }
+  CGPDFDocumentRelease(doc);
+}
+static id MessageContent(NSDictionary *message){
+  NSString *body=[message[@"content"] isKindOfClass:[NSString class]]?message[@"content"]:@"";
+  NSMutableString *text=[NSMutableString stringWithString:body];
+  NSMutableArray *parts=[NSMutableArray array];
+  for(NSDictionary *attachment in message[@"attachments"]){
+    NSString *path=attachment[@"path"], *name=attachment[@"name"]?:[path lastPathComponent];
+    if(IsTextFile(path)){
+      NSString *contents=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+      if(contents){
+        if(contents.length>100000) contents=[contents substringToIndex:100000];
+        [text appendFormat:@"\n\n--- Attached file: %@ ---\n%@\n--- End of %@ ---",name,contents,name];
+      }
+    } else if(IsImageFile(path)){
+      UIImage *image=[UIImage imageWithContentsOfFile:path]; AddImagePart(parts,image);
+    } else if(IsPDFFile(path)) AddPDFParts(parts,path);
+  }
+  if(!parts.count) return text;
+  NSMutableArray *content=[NSMutableArray arrayWithObject:@{@"type":@"text",@"text":text}];
+  [content addObjectsFromArray:parts]; return content;
+}
+
+@interface FilesBrowser:UITableViewController
+@property NSString *directory;
+@property NSMutableArray *selected;
+@property (nonatomic,copy) void (^completion)(NSArray *);
+-(id)initWithDirectory:(NSString *)directory selected:(NSMutableArray *)selected completion:(void (^)(NSArray *))completion;
+@end
+@implementation FilesBrowser { NSArray *items; }
+-(id)initWithDirectory:(NSString *)directory selected:(NSMutableArray *)selected completion:(void (^)(NSArray *))completion{
+  self=[super initWithStyle:UITableViewStylePlain];
+  if(self){ self.directory=directory; self.selected=selected; self.completion=completion; }
+  return self;
+}
+-(void)viewDidLoad{
+  [super viewDidLoad]; self.title=[self.directory isEqual:@"/"]?@"Files":[self.directory lastPathComponent];
+  self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"Done" style:UIBarButtonItemStyleDone target:self action:@selector(done)];
+  [self reloadItems];
+}
+-(void)reloadItems{
+  NSMutableArray *found=[NSMutableArray array];
+  NSArray *names=[[NSFileManager defaultManager] contentsOfDirectoryAtPath:self.directory error:nil];
+  for(NSString *name in names){
+    if([name hasPrefix:@"."]) continue;
+    NSString *path=[self.directory stringByAppendingPathComponent:name]; BOOL isDir=NO;
+    NSDictionary *attrs=[[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+    isDir=[[attrs objectForKey:NSFileType] isEqual:NSFileTypeDirectory];
+    if(isDir||IsSupportedAttachment(path)) [found addObject:@{@"name":name,@"path":path,@"directory":@(isDir)}];
+  }
+  items=[found sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){
+    BOOL ad=[a[@"directory"] boolValue], bd=[b[@"directory"] boolValue];
+    if(ad!=bd) return ad?NSOrderedAscending:NSOrderedDescending;
+    return [a[@"name"] localizedCaseInsensitiveCompare:b[@"name"]];
+  }];
+  [self.tableView reloadData];
+}
+-(void)done{
+  if(self.completion) self.completion(self.selected);
+  [self.navigationController dismissViewControllerAnimated:YES completion:nil];
+}
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return items.count; }
+-(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
+  UITableViewCell *c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+  NSDictionary *item=items[i.row]; BOOL dir=[item[@"directory"] boolValue];
+  c.textLabel.text=item[@"name"]; c.textLabel.textColor=Text(); c.backgroundColor=Card();
+  c.detailTextLabel.text=dir?@"Folder":@"Attachment"; c.detailTextLabel.textColor=[UIColor grayColor];
+  if(dir) c.accessoryType=UITableViewCellAccessoryDisclosureIndicator;
+  else {
+    BOOL chosen=NO; for(NSDictionary *f in self.selected) if([f[@"path"] isEqual:item[@"path"]]){ chosen=YES; break; }
+    c.accessoryType=chosen?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
+  }
+  return c;
+}
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
+  [t deselectRowAtIndexPath:i animated:YES]; NSDictionary *item=items[i.row]; NSString *path=item[@"path"];
+  if([item[@"directory"] boolValue]){
+    FilesBrowser *next=[[FilesBrowser alloc] initWithDirectory:path selected:self.selected completion:self.completion];
+    [self.navigationController pushViewController:next animated:YES];
+  } else {
+    NSUInteger found=NSNotFound;
+    for(NSUInteger n=0;n<self.selected.count;n++) if([self.selected[n][@"path"] isEqual:path]){ found=n; break; }
+    if(found==NSNotFound) [self.selected addObject:@{@"path":path,@"name":item[@"name"]}];
+    else [self.selected removeObjectAtIndex:found];
+    [t reloadRowsAtIndexPaths:@[i] withRowAnimation:UITableViewRowAnimationNone];
+  }
+}
+@end
+
+@interface Chat:UIViewController<UITableViewDataSource,UITableViewDelegate,UIActionSheetDelegate,UIImagePickerControllerDelegate,UINavigationControllerDelegate>
 @property NSMutableDictionary *chat;
 @end
 // Very tall labels draw blank on old devices, so long messages are shown as several bubbles.
@@ -256,7 +413,7 @@ static NSArray *Pieces(NSString *s){
   }
   return a;
 }
-@implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIView *bar; CGFloat kb; NSMutableArray *rows; }
+@implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIButton *attach; UIView *bar; CGFloat kb; NSMutableArray *rows; NSMutableArray *pendingAttachments; }
 -(void)viewDidLoad{ [super viewDidLoad]; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0;
   table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG();
   if([table respondsToSelector:@selector(setKeyboardDismissMode:)]) table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
