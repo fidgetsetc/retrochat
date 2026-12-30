@@ -6,6 +6,7 @@
 #define STYLE [D integerForKey:@"style"]
 #define DARK [D boolForKey:@"dark"]
 #define FREE [D boolForKey:@"free"]
+#define VERSION @"1.0"
 
 static NSArray *Providers(void){ return FREE?@[@"Google",@"OpenRouter"]:@[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"]; }
 static NSString *URLFor(NSString *p){
@@ -16,6 +17,12 @@ static NSString *URLFor(NSString *p){
    @"Mistral":@"https://api.mistral.ai/v1/chat/completions"}[p];
 }
 static NSString *K(NSString *a,NSString *p){ return [a stringByAppendingString:p]; }
+static NSString *Trim(NSString *s){ return [s?:@"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
+// Free mode uses fixed models without overwriting the ones the user typed.
+static NSString *ModelFor(NSString *p){
+  if(FREE) return [p isEqual:@"Google"]?@"gemini-3.8-flash":@"openrouter/free";
+  return Trim([D stringForKey:K(@"model",p)]);
+}
 static UIColor *Hex(NSInteger v){ return RGB(((v>>16)&255),((v>>8)&255),(v&255)); }
 static UIColor *Accent(void){ return Hex([D integerForKey:@"color"]); }
 static UIColor *On(void){ NSInteger v=[D integerForKey:@"color"]; return (((v>>16)&255)*299+((v>>8)&255)*587+(v&255)*114)/1000>165?[UIColor blackColor]:[UIColor whiteColor]; }
@@ -47,9 +54,23 @@ static void Theme(UINavigationController *n){
   b.layer.shadowOpacity=STYLE==2?.4:0; b.layer.shadowOffset=CGSizeMake(0,2);
 }
 
-static NSMutableArray *Chats;
-static NSString *ChatsPath(void){ return [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/chats.plist"]; }
-static void Save(void){ [Chats writeToFile:ChatsPath() atomically:YES]; }
+// The .deb installs a system app, whose Documents folder is shared, so keep files in our own subfolder.
+static NSString *DataPath(NSString *name){
+  NSString *dir=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/s73.scr.retrochat"];
+  [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+  return [dir stringByAppendingPathComponent:name];
+}
+static NSMutableArray *Chats, *Busy;
+static BOOL IsBusy(id chat){ return [Busy indexOfObjectIdenticalTo:chat]!=NSNotFound; }
+static void Save(void){ [Chats writeToFile:DataPath(@"chats.plist") atomically:YES]; }
+static void LoadChats(void){
+  Busy=[NSMutableArray array]; Chats=[NSMutableArray array];
+  NSString *path=DataPath(@"chats.plist"); NSData *data=[NSData dataWithContentsOfFile:path]; if(!data) return;
+  id saved=[NSPropertyListSerialization propertyListWithData:data options:NSPropertyListMutableContainers format:NULL error:nil];
+  // Never silently overwrite a history that cannot be read.
+  if(![saved isKindOfClass:[NSArray class]]){ [data writeToFile:DataPath(@"chats-damaged.plist") atomically:YES]; return; }
+  for(id c in saved) if([c isKindOfClass:[NSDictionary class]]&&[c[@"messages"] isKindOfClass:[NSArray class]]&&[c[@"messages"] count]) [Chats addObject:c];
+}
 static sqlite3 *DB;
 static void Run(NSString *sql,NSString *arg){ sqlite3_stmt *q;
   if(sqlite3_prepare_v2(DB,sql.UTF8String,-1,&q,NULL)!=SQLITE_OK) return;
@@ -57,17 +78,13 @@ static void Run(NSString *sql,NSString *arg){ sqlite3_stmt *q;
   sqlite3_step(q); sqlite3_finalize(q); }
 static NSArray *Notes(void){ NSMutableArray *a=[NSMutableArray array]; sqlite3_stmt *q;
   if(sqlite3_prepare_v2(DB,"SELECT id,text FROM notes ORDER BY id",-1,&q,NULL)!=SQLITE_OK) return a;
-  while(sqlite3_step(q)==SQLITE_ROW) [a addObject:@[@(sqlite3_column_int64(q,0)),[NSString stringWithUTF8String:(const char*)sqlite3_column_text(q,1)]?:@""]];
+  while(sqlite3_step(q)==SQLITE_ROW) { const char *text=(const char*)sqlite3_column_text(q,1);
+    [a addObject:@[@(sqlite3_column_int64(q,0)),(text?[NSString stringWithUTF8String:text]:nil)?:@""]]; }
   sqlite3_finalize(q); return a; }
 static void OpenDB(void){
-  NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/knowledge.db"];
-  sqlite3_open(path.UTF8String,&DB);
+  if(sqlite3_open(DataPath(@"knowledge.db").UTF8String,&DB)!=SQLITE_OK) return;
   Run(@"CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,text TEXT)",nil);
   if([D integerForKey:@"seed"]>=3) return;
-    Run(@"DELETE FROM notes WHERE text=?",@"iPhone 4s: released October 2011, Apple A5 chip, 512 MB RAM, 3.5-inch 960x640 screen, 30-pin connector, 8 MP camera, introduced Siri. iOS 9 is its last major version.");
-    Run(@"DELETE FROM notes WHERE text=?",@"On iOS 9, many current apps and websites fail because they need newer iOS versions or newer security certificates.");
-    Run(@"DELETE FROM notes WHERE text=?",@"Restart an iPhone 4s: hold Sleep/Wake and slide to power off. Force restart: hold Sleep/Wake and Home until the Apple logo.");
-    Run(@"DELETE FROM notes WHERE text=?",@"DFU mode on iPhone 4s: connected to a computer, hold Sleep/Wake and Home about 10 seconds, release Sleep/Wake, keep holding Home until the computer detects it. The screen stays black.");
   NSString *seed=[NSString stringWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"knowledge" ofType:@"txt"] encoding:NSUTF8StringEncoding error:nil];
   for(NSString *l in [seed componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) SELECT ?1 WHERE NOT EXISTS(SELECT 1 FROM notes WHERE text=?1)",l);
   [D setInteger:3 forKey:@"seed"]; }
@@ -109,9 +126,16 @@ static NSString *DeviceNote(void){
 -(void)viewDidLoad{ [super viewDidLoad]; self.edgesForExtendedLayout=0;
   tv=[[UITextView alloc] initWithFrame:self.view.bounds]; tv.autoresizingMask=18; tv.font=[UIFont systemFontOfSize:15];
   tv.backgroundColor=Card(); tv.textColor=Text(); tv.autocorrectionType=UITextAutocorrectionTypeNo; tv.autocapitalizationType=0;
+  if([self.key isEqual:@"customURL"]) tv.keyboardType=UIKeyboardTypeURL;
   tv.text=[D stringForKey:self.key]; [self.view addSubview:tv];
-  tv.contentInset=UIEdgeInsetsMake(0,0,216,0); }
--(void)viewWillDisappear:(BOOL)a{ [D setObject:tv.text forKey:self.key]; }
+  NSNotificationCenter *c=[NSNotificationCenter defaultCenter];
+  [c addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
+  [c addObserver:self selector:@selector(store) name:UIApplicationDidEnterBackgroundNotification object:nil]; }
+-(void)dealloc{ [[NSNotificationCenter defaultCenter] removeObserver:self]; }
+-(void)keyboard:(NSNotification*)n{ CGRect f=[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+  CGFloat k=MAX(0,[UIScreen mainScreen].bounds.size.height-f.origin.y); tv.contentInset=tv.scrollIndicatorInsets=UIEdgeInsetsMake(0,0,k,0); }
+-(void)store{ [D setObject:tv.text?:@"" forKey:self.key]; [D synchronize]; }
+-(void)viewWillDisappear:(BOOL)a{ [super viewWillDisappear:a]; [self store]; }
 @end
 
 @interface ThemeList:UITableViewController @end
@@ -156,7 +180,7 @@ static NSString *DeviceNote(void){
 -(instancetype)init{ self=[super initWithStyle:UITableViewStyleGrouped]; self.title=@"Settings"; return self; }
 -(void)reload{
   NSMutableArray *keys=[NSMutableArray array], *models=[NSMutableArray array];
-  for(NSString *p in Providers()){ [keys addObject:@[K(p,@" API keys (one per line)"),@"edit",K(@"keys",p)]]; [models addObject:@[K(p,@" model"),@"edit",K(@"model",p)]]; }
+  for(NSString *p in Providers()){ [keys addObject:@[K(p,@" API keys (one per line)"),@"edit",K(@"keys",p)]]; if(!FREE) [models addObject:@[K(p,@" model"),@"edit",K(@"model",p)]]; }
   if(!FREE) [models addObject:@[@"Custom endpoint URL",@"edit",@"customURL"]];
   rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
@@ -166,6 +190,11 @@ static NSString *DeviceNote(void){
 -(void)viewWillAppear:(BOOL)a{ [super viewWillAppear:a]; [self reload]; }
 -(NSInteger)numberOfSectionsInTableView:(UITableView*)t{ return rows.count; }
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return [rows[s] count]; }
+-(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{
+  if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. A Google key with billing turned on can still be charged.";
+  if(s==1) return @"Keys are stored unencrypted on this device.";
+  if(s==3) return [NSString stringWithFormat:@"Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat %@ by s73.scr",VERSION];
+  return nil; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row];
   UITableViewCell *c=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
@@ -178,7 +207,6 @@ static NSString *DeviceNote(void){
   return c;
 }
 -(void)flip:(UISwitch*)s{ NSString *k=rows[s.tag/100][s.tag%100][2]; [D setBool:s.on forKey:k];
-  if([k isEqual:@"free"]&&s.on){ [D setObject:@"gemini-3-flash-preview" forKey:@"modelGoogle"]; [D setObject:@"openrouter/free" forKey:@"modelOpenRouter"]; }
   [self reload]; }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row]; [t deselectRowAtIndexPath:i animated:YES];
@@ -192,8 +220,24 @@ static NSString *DeviceNote(void){
 @interface Chat:UIViewController<UITableViewDataSource,UITableViewDelegate>
 @property NSMutableDictionary *chat;
 @end
-@implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIView *bar; CGFloat kb; BOOL busy; }
--(void)viewDidLoad{ [super viewDidLoad]; self.edgesForExtendedLayout=0; self.title=@"Chat";
+// Very tall labels draw blank on old devices, so long messages are shown as several bubbles.
+static NSArray *Pieces(NSString *s){
+  NSMutableArray *a=[NSMutableArray array];
+  while(s.length){
+    NSUInteger end=0, lines=0;
+    while(end<s.length&&end<1200&&lines<60) if([s characterAtIndex:end++]=='\n') lines++;
+    if(end<s.length){
+      NSRange gap=[s rangeOfString:@"\n" options:NSBackwardsSearch range:NSMakeRange(0,end)];
+      if(gap.location==NSNotFound||gap.location<end/2) gap=[s rangeOfString:@" " options:NSBackwardsSearch range:NSMakeRange(0,end)];
+      if(gap.location!=NSNotFound&&gap.location>=end/2) end=gap.location+1;
+      else { NSUInteger cut=[s rangeOfComposedCharacterSequenceAtIndex:end].location; if(cut) end=cut; }
+    }
+    [a addObject:[s substringToIndex:end]]; s=[s substringFromIndex:end];
+  }
+  return a;
+}
+@implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIView *bar; CGFloat kb; NSMutableArray *rows; }
+-(void)viewDidLoad{ [super viewDidLoad]; self.edgesForExtendedLayout=0;
   table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG(); table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
   bar=[UIView new]; bar.backgroundColor=Card();
   field=[UITextField new]; field.borderStyle=UITextBorderStyleRoundedRect; field.placeholder=@"Message"; field.textColor=[UIColor blackColor];
@@ -202,19 +246,28 @@ static NSString *DeviceNote(void){
   if(STYLE!=0){ [send setBackgroundImage:nil forState:0]; send.backgroundColor=STYLE==2?Accent():nil; [send setTitleColor:STYLE==1?Accent():On() forState:0]; send.layer.cornerRadius=STYLE==2?16:0; }
   [send addTarget:self action:@selector(send) forControlEvents:UIControlEventTouchUpInside];
   [bar addSubview:field]; [bar addSubview:send]; [self.view addSubview:table]; [self.view addSubview:bar];
-  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
+  NSNotificationCenter *c=[NSNotificationCenter defaultCenter];
+  [c addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
+  // A reply can arrive after this chat was closed and opened again.
+  [c addObserver:self selector:@selector(changed:) name:@"chat" object:nil];
+  [self refresh];
 }
--(void)viewDidLayoutSubviews{ CGFloat w=self.view.bounds.size.width, h=self.view.bounds.size.height-kb;
+-(void)dealloc{ [[NSNotificationCenter defaultCenter] removeObserver:self]; table.delegate=nil; table.dataSource=nil; }
+-(void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; CGFloat w=self.view.bounds.size.width, h=self.view.bounds.size.height-kb;
   table.frame=CGRectMake(0,0,w,h-44); bar.frame=CGRectMake(0,h-44,w,44); field.frame=CGRectMake(8,7,w-84,30); send.frame=CGRectMake(w-68,6,60,32); }
 -(void)keyboard:(NSNotification*)n{ CGRect f=[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
   kb=MAX(0,[UIScreen mainScreen].bounds.size.height-f.origin.y); [self.view setNeedsLayout]; [self.view layoutIfNeeded]; [self refresh]; }
--(void)refresh{ [table reloadData]; NSInteger n=[self.chat[@"messages"] count];
-  if(n) [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:n-1 inSection:0] atScrollPosition:UITableViewScrollPositionBottom animated:NO]; }
--(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return [self.chat[@"messages"] count]; }
+-(void)changed:(NSNotification*)n{ if(n.object==self.chat) [self refresh]; }
+-(void)status{ BOOL busy=IsBusy(self.chat); self.title=busy?@"Thinking…":@"Chat"; send.enabled=!busy; send.alpha=busy?.5:1; }
+-(void)refresh{ rows=[NSMutableArray array];
+  for(NSDictionary *m in self.chat[@"messages"]) for(NSString *piece in Pieces(m[@"content"])) [rows addObject:@[m,piece]];
+  [table reloadData]; [self status];
+  if(rows.count) [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:rows.count-1 inSection:0] atScrollPosition:UITableViewScrollPositionBottom animated:NO]; }
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return rows.count; }
 -(CGSize)sizeFor:(NSString*)s{ return [s boundingRectWithSize:CGSizeMake(230,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:[UIFont systemFontOfSize:15]} context:nil].size; }
--(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{ return ceil([self sizeFor:self.chat[@"messages"][i.row][@"content"]].height)+28; }
+-(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{ return ceil([self sizeFor:rows[i.row][1]].height)+28; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
-  NSDictionary *m=self.chat[@"messages"][i.row]; BOOL me=[m[@"role"] isEqual:@"user"]; CGSize z=[self sizeFor:m[@"content"]];
+  NSDictionary *m=rows[i.row][0]; NSString *text=rows[i.row][1]; BOOL me=[m[@"role"] isEqual:@"user"]; CGSize z=[self sizeFor:text];
   UITableViewCell *c=[UITableViewCell new]; c.backgroundColor=[UIColor clearColor]; c.selectionStyle=0;
   CGFloat w=ceil(z.width)+24, x=me?t.bounds.size.width-w-8:8, rad=STYLE==2?2:16;
   UIView *b=[[UIView alloc] initWithFrame:CGRectMake(x,4,w,ceil(z.height)+20)]; UIColor *col=me?Accent():Card();
@@ -222,47 +275,81 @@ static NSString *DeviceNote(void){
   if(STYLE==0){ UIImageView *g=[[UIImageView alloc] initWithImage:[Gloss(col,b.frame.size.height,16) resizableImageWithCapInsets:UIEdgeInsetsMake(0,16,0,16)]]; g.frame=b.bounds; b.backgroundColor=nil; [b addSubview:g]; }
   if(STYLE!=1){ b.layer.shadowOpacity=.3; b.layer.shadowRadius=1; b.layer.shadowOffset=CGSizeMake(0,1); }
   else if(!me&&!DARK) b.backgroundColor=RGB(229,229,234);
-  UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),ceil(z.height))]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=m[@"content"]; l.textColor=me?On():Text();
+  UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),ceil(z.height))]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=text; l.textColor=me?On():Text();
   [b addSubview:l]; [c.contentView addSubview:b]; return c;
 }
--(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [UIPasteboard generalPasteboard].string=self.chat[@"messages"][i.row][@"content"]; }
--(void)add:(NSString*)role text:(NSString*)s{ [self.chat[@"messages"] addObject:@{@"role":role,@"content":s}]; Save(); [self refresh]; }
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [UIPasteboard generalPasteboard].string=rows[i.row][0][@"content"];
+  self.title=@"Copied"; [self performSelector:@selector(status) withObject:nil afterDelay:1]; }
+-(void)add:(NSString*)role text:(NSString*)s error:(BOOL)error{
+  [self.chat[@"messages"] addObject:error?@{@"role":role,@"content":s,@"error":@YES}:@{@"role":role,@"content":s}];
+  Save(); [[NSNotificationCenter defaultCenter] postNotificationName:@"chat" object:self.chat]; }
 -(void)send{
-  NSString *s=[field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; if(busy||!s.length) return;
-  field.text=@""; if(![self.chat[@"messages"] count]) self.chat[@"title"]=s; [self add:@"user" text:s];
-  NSMutableArray *tries=[NSMutableArray array];
-  for(NSString *p in Providers()) for(NSString *k in [[D stringForKey:K(@"keys",p)] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) if(k.length) [tries addObject:@[p,k]];
-  if(!tries.count){ [self add:@"assistant" text:@"Add an API key in Settings first."]; return; }
-  NSMutableString *sys=[NSMutableString stringWithFormat:@"You are a helpful assistant. Today is %@.\n%@\nReference notes:\n%@",[NSDate date],[D stringForKey:@"system"]?:@"",Knowledge()];
+  NSString *s=Trim(field.text); if(IsBusy(self.chat)||!s.length) return;
+  NSMutableArray *tries=[NSMutableArray array]; BOOL anyKey=NO;
+  for(NSString *p in Providers()) for(NSString *k in [[D stringForKey:K(@"keys",p)] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) if(k.length){
+    anyKey=YES; if(ModelFor(p).length&&Trim(URLFor(p)).length) [tries addObject:@[p,k]]; }
+  field.text=@"";
+  if(![self.chat[@"messages"] count]){ NSString *title=[s stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+    if(title.length>60) title=[title substringToIndex:[title rangeOfComposedCharacterSequenceAtIndex:60].location];
+    self.chat[@"title"]=title; }
+  // Chats are only listed once they contain something.
+  if([Chats indexOfObjectIdenticalTo:self.chat]==NSNotFound) [Chats insertObject:self.chat atIndex:0];
+  [self add:@"user" text:s error:NO];
+  if(!tries.count){ [self add:@"assistant" text:anyKey?@"In Settings, set a model for each provider you added a key for (Custom also needs an endpoint URL).":@"Add an API key in Settings first." error:YES]; return; }
+  NSDateFormatter *date=[NSDateFormatter new]; date.dateStyle=NSDateFormatterFullStyle; date.timeStyle=NSDateFormatterShortStyle;
+  NSMutableString *sys=[NSMutableString stringWithFormat:@"You are a helpful assistant. It is %@.\n%@\nReference notes:\n%@",[date stringFromDate:[NSDate date]],[D stringForKey:@"system"]?:@"",Knowledge()];
   if([D boolForKey:@"memOn"]) [sys appendFormat:@"\nKnown about the user:\n%@\nIf the user shares a new lasting fact about themselves, end with <mem>the fact</mem>. Never store passwords or keys.",[D stringForKey:@"memory"]?:@""];
   [sys appendFormat:@"\n%@",DeviceNote()];
-  NSArray *all=self.chat[@"messages"]; NSUInteger n=MIN(all.count,20);
+  // Send recent history without our own error messages, starting from a user turn.
+  NSMutableArray *history=[NSMutableArray array];
+  for(NSDictionary *m in self.chat[@"messages"]) if(![m[@"error"] boolValue]) [history addObject:@{@"role":m[@"role"],@"content":m[@"content"]}];
+  while(history.count>20||(history.count&&![history[0][@"role"] isEqual:@"user"])) [history removeObjectAtIndex:0];
   NSMutableArray *msgs=[NSMutableArray arrayWithObject:@{@"role":@"system",@"content":sys}];
-  [msgs addObjectsFromArray:[all subarrayWithRange:NSMakeRange(all.count-n,n)]];
-  busy=YES; self.title=@"Thinking…"; [self attempt:tries index:[D integerForKey:@"last"]%tries.count count:0 messages:msgs];
+  [msgs addObjectsFromArray:history];
+  [Busy addObject:self.chat]; [self status];
+  [self attempt:tries index:(NSUInteger)[D integerForKey:@"last"]%tries.count count:0 messages:msgs];
 }
 -(void)attempt:(NSArray*)tries index:(NSUInteger)i count:(NSUInteger)n messages:(NSArray*)msgs{
-  NSString *p=tries[i][0], *model=[D stringForKey:K(@"model",p)];
-  NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:[NSURL URLWithString:URLFor(p)]?:[NSURL URLWithString:@"https://invalid.invalid"]];
+  NSString *p=tries[i][0];
+  NSURL *url=[NSURL URLWithString:Trim(URLFor(p))]?:[NSURL URLWithString:@"https://invalid.invalid"];
+  NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url];
   r.HTTPMethod=@"POST"; r.timeoutInterval=60;
   [r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
   [r setValue:[@"Bearer " stringByAppendingString:tries[i][1]] forHTTPHeaderField:@"Authorization"];
-  r.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"model":model?:@"",@"messages":msgs} options:0 error:nil];
+  r.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"model":ModelFor(p),@"messages":msgs} options:0 error:nil];
   [[[NSURLSession sharedSession] dataTaskWithRequest:r completionHandler:^(NSData *d,NSURLResponse *res,NSError *e){
-    id j=d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil; NSInteger code=[(NSHTTPURLResponse*)res statusCode];
-    NSString *out=nil; @try{ out=j[@"choices"][0][@"message"][@"content"]; }@catch(id x){}
+    id j=d.length?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;
+    NSInteger code=[res isKindOfClass:[NSHTTPURLResponse class]]?[(NSHTTPURLResponse*)res statusCode]:0;
+    // Replies can be any shape (Google wraps errors in an array), so check every level.
+    if([j isKindOfClass:[NSArray class]]) j=[j firstObject];
+    if(![j isKindOfClass:[NSDictionary class]]) j=nil;
+    id choices=j[@"choices"], first=[choices isKindOfClass:[NSArray class]]?[choices firstObject]:nil;
+    id message=[first isKindOfClass:[NSDictionary class]]?first[@"message"]:nil;
+    id out=[message isKindOfClass:[NSDictionary class]]?message[@"content"]:nil;
+    id error=j[@"error"], why=[error isKindOfClass:[NSDictionary class]]?error[@"message"]:error;
+    if(![why isKindOfClass:[NSString class]]) why=e.localizedDescription?:@"No reply text.";
+    if([why length]>300) why=[why substringToIndex:[why rangeOfComposedCharacterSequenceAtIndex:300].location];
+    BOOL offline=e.code==NSURLErrorNotConnectedToInternet;
     dispatch_async(dispatch_get_main_queue(),^{
-      if(code==200 && [out isKindOfClass:[NSString class]]){ [D setInteger:i forKey:@"last"]; [self finish:out]; }
-      else if(n+1<tries.count) [self attempt:tries index:(i+1)%tries.count count:n+1 messages:msgs];
-      else [self finish:[NSString stringWithFormat:@"All keys failed. Last: %@ HTTP %ld %@",p,(long)code,e.localizedDescription?:[[NSString alloc] initWithData:d?:[NSData data] encoding:NSUTF8StringEncoding]]];
+      if(code==200 && [out isKindOfClass:[NSString class]] && [out length]){ [D setInteger:i forKey:@"last"]; [self finish:out]; }
+      else if(!offline && n+1<tries.count) [self attempt:tries index:(i+1)%tries.count count:n+1 messages:msgs];
+      else { [Busy removeObjectIdenticalTo:self.chat];
+        NSString *status=code?[NSString stringWithFormat:@" (HTTP %ld)",(long)code]:@"";
+        [self add:@"assistant" text:[NSString stringWithFormat:@"Could not get a reply. %@%@: %@",p,status,why] error:YES]; }
     }); }] resume];
 }
 -(void)finish:(NSString*)out{
   NSRegularExpression *x=[NSRegularExpression regularExpressionWithPattern:@"<mem>(.*?)</mem>" options:NSRegularExpressionDotMatchesLineSeparators error:nil];
-  if([D boolForKey:@"memOn"]) for(NSTextCheckingResult *m in [x matchesInString:out options:0 range:NSMakeRange(0,out.length)])
-    [D setObject:[NSString stringWithFormat:@"%@- %@\n",[D stringForKey:@"memory"]?:@"",[out substringWithRange:[m rangeAtIndex:1]]] forKey:@"memory"];
-  busy=NO; self.title=@"Chat";
-  [self add:@"assistant" text:[x stringByReplacingMatchesInString:out options:0 range:NSMakeRange(0,out.length) withTemplate:@""]];
+  if([D boolForKey:@"memOn"]) for(NSTextCheckingResult *m in [x matchesInString:out options:0 range:NSMakeRange(0,out.length)]){
+    NSString *fact=Trim([out substringWithRange:[m rangeAtIndex:1]]), *old=[D stringForKey:@"memory"]?:@"";
+    if(!fact.length||[old rangeOfString:fact].location!=NSNotFound) continue;
+    NSString *all=[NSString stringWithFormat:@"%@%@- %@\n",old,(old.length&&![old hasSuffix:@"\n"])?@"\n":@"",fact];
+    // Drop the oldest lines so memory cannot grow without limit.
+    while(all.length>4000){ NSRange line=[all rangeOfString:@"\n"]; if(line.location==NSNotFound||line.location+1>=all.length) break; all=[all substringFromIndex:line.location+1]; }
+    [D setObject:all forKey:@"memory"]; }
+  NSString *clean=Trim([x stringByReplacingMatchesInString:out options:0 range:NSMakeRange(0,out.length) withTemplate:@""]);
+  [Busy removeObjectIdenticalTo:self.chat];
+  [self add:@"assistant" text:clean.length?clean:@"Noted." error:NO];
 }
 @end
 
@@ -271,15 +358,19 @@ static NSString *DeviceNote(void){
 -(void)viewDidLoad{ [super viewDidLoad]; self.title=@"RetroChat";
   self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"Settings" style:UIBarButtonItemStylePlain target:self action:@selector(settings)];
   self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCompose target:self action:@selector(compose)]; }
--(void)viewWillAppear:(BOOL)a{ [super viewWillAppear:a]; Theme(self.navigationController); self.tableView.backgroundColor=BG(); [self.tableView reloadData]; }
+-(void)viewWillAppear:(BOOL)a{ [super viewWillAppear:a]; Theme(self.navigationController); self.tableView.backgroundColor=BG(); [self.tableView reloadData];
+  UILabel *hint=nil;
+  if(!Chats.count){ hint=[[UILabel alloc] initWithFrame:CGRectMake(0,0,self.view.bounds.size.width,120)]; hint.numberOfLines=0; hint.textAlignment=NSTextAlignmentCenter;
+    hint.font=[UIFont systemFontOfSize:14]; hint.textColor=[UIColor grayColor]; hint.text=@"No chats yet.\nAdd an API key in Settings,\nthen tap the compose button."; }
+  self.tableView.tableFooterView=hint?:[UIView new]; }
 -(void)settings{ [self.navigationController pushViewController:[Settings new] animated:YES]; }
 -(void)open:(NSMutableDictionary*)d{ Chat *c=[Chat new]; c.chat=d; [self.navigationController pushViewController:c animated:YES]; }
--(void)compose{ NSMutableDictionary *d=[@{@"title":@"New chat",@"messages":[NSMutableArray array]} mutableCopy]; [Chats insertObject:d atIndex:0]; [self open:d]; }
+-(void)compose{ NSMutableDictionary *d=[@{@"title":@"New chat",@"messages":[NSMutableArray array]} mutableCopy]; [self open:d]; }
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return Chats.count; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{ UITableViewCell *c=[UITableViewCell new];
   c.textLabel.text=Chats[i.row][@"title"]; c.textLabel.textColor=Text(); c.backgroundColor=Card(); c.accessoryType=1; return c; }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [t deselectRowAtIndexPath:i animated:YES]; [self open:Chats[i.row]]; }
--(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)s forRowAtIndexPath:(NSIndexPath*)i{ [Chats removeObjectAtIndex:i.row]; Save(); [t reloadData]; }
+-(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)s forRowAtIndexPath:(NSIndexPath*)i{ [Chats removeObjectAtIndex:i.row]; Save(); [t reloadData]; [self viewWillAppear:NO]; }
 @end
 
 @interface App:UIResponder<UIApplicationDelegate>
@@ -287,8 +378,8 @@ static NSString *DeviceNote(void){
 @end
 @implementation App
 -(BOOL)application:(UIApplication*)a didFinishLaunchingWithOptions:(NSDictionary*)o{
-  [D registerDefaults:@{@"color":@0x007AFF,@"modelGoogle":@"gemini-3-flash-preview",@"modelOpenRouter":@"openrouter/free"}];
-  Chats=(__bridge_transfer NSMutableArray*)CFPropertyListCreateDeepCopy(NULL,(__bridge CFPropertyListRef)([NSArray arrayWithContentsOfFile:ChatsPath()]?:@[]),kCFPropertyListMutableContainers);
+  [D registerDefaults:@{@"color":@0x007AFF,@"modelGoogle":@"gemini-3.8-flash",@"modelOpenRouter":@"openrouter/free"}];
+  LoadChats();
   OpenDB();
   self.window=[[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
   self.window.rootViewController=[[UINavigationController alloc] initWithRootViewController:[List new]];
