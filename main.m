@@ -417,13 +417,15 @@ static NSArray *Pieces(NSString *s){
 -(void)viewDidLoad{ [super viewDidLoad]; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0;
   table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG();
   if([table respondsToSelector:@selector(setKeyboardDismissMode:)]) table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
-  bar=[UIView new]; bar.backgroundColor=Card();
+  bar=[UIView new]; bar.backgroundColor=Card(); pendingAttachments=[NSMutableArray array];
+  attach=[UIButton buttonWithType:UIButtonTypeCustom]; [attach setTitle:@"+" forState:UIControlStateNormal]; [attach setTitleColor:Accent() forState:UIControlStateNormal];
+  attach.titleLabel.font=[UIFont boldSystemFontOfSize:27]; [attach addTarget:self action:@selector(attachmentMenu) forControlEvents:UIControlEventTouchUpInside];
   field=[UITextField new]; field.borderStyle=UITextBorderStyleRoundedRect; field.placeholder=@"Message"; field.textColor=[UIColor blackColor];
   send=[UIButton buttonWithType:UIButtonTypeCustom]; [send setTitle:@"Send" forState:0]; [send setTitleColor:On() forState:0];
   [send setBackgroundImage:[Gloss(Accent(),32,STYLE==2?2:8) resizableImageWithCapInsets:UIEdgeInsetsMake(0,8,0,8)] forState:0];
   if(STYLE!=0){ [send setBackgroundImage:nil forState:0]; send.backgroundColor=STYLE==2?Accent():nil; [send setTitleColor:STYLE==1?Accent():On() forState:0]; send.layer.cornerRadius=STYLE==2?16:0; }
   [send addTarget:self action:@selector(send) forControlEvents:UIControlEventTouchUpInside];
-  [bar addSubview:field]; [bar addSubview:send]; [self.view addSubview:table]; [self.view addSubview:bar];
+  [bar addSubview:attach]; [bar addSubview:field]; [bar addSubview:send]; [self.view addSubview:table]; [self.view addSubview:bar];
   NSNotificationCenter *c=[NSNotificationCenter defaultCenter];
   [c addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
   // A reply can arrive after this chat was closed and opened again.
@@ -432,13 +434,20 @@ static NSArray *Pieces(NSString *s){
 }
 -(void)dealloc{ [[NSNotificationCenter defaultCenter] removeObserver:self]; table.delegate=nil; table.dataSource=nil; }
 -(void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; CGFloat w=self.view.bounds.size.width, h=self.view.bounds.size.height-kb;
-  table.frame=CGRectMake(0,0,w,h-44); bar.frame=CGRectMake(0,h-44,w,44); field.frame=CGRectMake(8,7,w-84,30); send.frame=CGRectMake(w-68,6,60,32); }
+  table.frame=CGRectMake(0,0,w,h-44); bar.frame=CGRectMake(0,h-44,w,44); attach.frame=CGRectMake(4,5,34,34); field.frame=CGRectMake(40,7,w-116,30); send.frame=CGRectMake(w-68,6,60,32); }
 -(void)keyboard:(NSNotification*)n{ CGRect f=[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
   kb=MAX(0,[UIScreen mainScreen].bounds.size.height-f.origin.y); [self.view setNeedsLayout]; [self.view layoutIfNeeded]; [self refresh]; }
 -(void)changed:(NSNotification*)n{ if(n.object==self.chat) [self refresh]; }
 -(void)status{ BOOL busy=IsBusy(self.chat); self.title=busy?@"Thinking…":@"Chat"; send.enabled=!busy; send.alpha=busy?.5:1; }
 -(void)refresh{ rows=[NSMutableArray array];
-  for(NSDictionary *m in self.chat[@"messages"]) for(NSString *piece in Pieces(m[@"content"])) [rows addObject:@[m,piece]];
+  for(NSDictionary *m in self.chat[@"messages"]){
+    NSString *display=m[@"content"]?:@"";
+    NSArray *files=m[@"attachments"];
+    if(files.count){ NSMutableString *label=[NSMutableString stringWithString:display];
+      for(NSDictionary *f in files) [label appendFormat:@"%@Attachment: %@",label.length?@"\n":@"",f[@"name"]?:@"file"];
+      display=label; }
+    for(NSString *piece in Pieces(display)) [rows addObject:@[m,piece]];
+  }
   [table reloadData]; [self status];
   if(rows.count) [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:rows.count-1 inSection:0] atScrollPosition:UITableViewScrollPositionBottom animated:NO]; }
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return rows.count; }
@@ -463,21 +472,67 @@ static NSArray *Pieces(NSString *s){
 }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [UIPasteboard generalPasteboard].string=rows[i.row][0][@"content"];
   self.title=@"Copied"; [self performSelector:@selector(status) withObject:nil afterDelay:1]; }
+-(void)updateAttachmentUI{
+  field.placeholder=pendingAttachments.count?[NSString stringWithFormat:@"Message (%lu attached)",(unsigned long)pendingAttachments.count]:@"Message";
+}
+-(void)attachmentMenu{
+  UIActionSheet *menu=[[UIActionSheet alloc] initWithTitle:@"Add attachment" delegate:self cancelButtonTitle:@"Cancel" destructiveButtonTitle:nil otherButtonTitles:@"Camera",@"Photos",@"Files",pendingAttachments.count?@"Clear attachments":nil,nil];
+  [menu showInView:self.view];
+}
+-(void)actionSheet:(UIActionSheet*)sheet clickedButtonAtIndex:(NSInteger)button{
+  if(button==0){
+    if(![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera]){
+      UIAlertView *a=[[UIAlertView alloc] initWithTitle:@"Camera unavailable" message:@"This device does not have an available camera." delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil]; [a show]; return;
+    }
+    [self openImagePicker:UIImagePickerControllerSourceTypeCamera];
+  } else if(button==1) [self openImagePicker:UIImagePickerControllerSourceTypePhotoLibrary];
+  else if(button==2) [self openFiles];
+  else if(button==3&&pendingAttachments.count){ [pendingAttachments removeAllObjects]; [self updateAttachmentUI]; }
+}
+-(void)openImagePicker:(UIImagePickerControllerSourceType)source{
+  if(![UIImagePickerController isSourceTypeAvailable:source]) return;
+  UIImagePickerController *picker=[UIImagePickerController new]; picker.sourceType=source; picker.delegate=self;
+  [self presentViewController:picker animated:YES completion:nil];
+}
+-(void)imagePickerController:(UIImagePickerController*)picker didFinishPickingMediaWithInfo:(NSDictionary*)info{
+  UIImage *image=info[UIImagePickerControllerOriginalImage]; NSString *path=image?StoreImage(image):nil;
+  if(path) [pendingAttachments addObject:@{@"name":[NSString stringWithFormat:@"Photo %lu.jpg",(unsigned long)pendingAttachments.count+1],@"path":path}];
+  [picker dismissViewControllerAnimated:YES completion:^{ [self updateAttachmentUI]; }];
+}
+-(void)imagePickerControllerDidCancel:(UIImagePickerController*)picker{ [picker dismissViewControllerAnimated:YES completion:nil]; }
+-(void)openFiles{
+  NSMutableArray *selected=[NSMutableArray array];
+  FilesBrowser *browser=[[FilesBrowser alloc] initWithDirectory:@"/" selected:selected completion:^(NSArray *files){
+    for(NSDictionary *file in files){
+      NSString *source=file[@"path"], *path=StoreFile(source,file[@"name"]);
+      if(!path) continue;
+      BOOL exists=NO; for(NSDictionary *old in pendingAttachments) if([old[@"name"] isEqual:file[@"name"]]&&[old[@"path"] isEqual:path]){ exists=YES; break; }
+      if(!exists) [pendingAttachments addObject:@{@"name":file[@"name"],@"path":path}];
+    }
+    [self updateAttachmentUI];
+  }];
+  UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:browser]; Theme(nav);
+  [self presentViewController:nav animated:YES completion:nil];
+}
 -(void)add:(NSString*)role text:(NSString*)s error:(BOOL)error{
   [self.chat[@"messages"] addObject:error?@{@"role":role,@"content":s,@"error":@YES}:@{@"role":role,@"content":s}];
   Save(); [[NSNotificationCenter defaultCenter] postNotificationName:@"chat" object:self.chat]; }
 -(void)send{
-  NSString *s=Trim(field.text); if(IsBusy(self.chat)||!s.length) return;
+  NSString *s=Trim(field.text); if(IsBusy(self.chat)||(!s.length&&!pendingAttachments.count)) return;
   NSMutableArray *tries=[NSMutableArray array]; BOOL anyKey=NO;
   for(NSString *p in Providers()) for(NSString *k in [[D stringForKey:K(@"keys",p)] componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]) if(k.length){
     anyKey=YES; if(ModelFor(p).length&&Trim(URLFor(p)).length) [tries addObject:@[p,k]]; }
   field.text=@"";
-  if(![self.chat[@"messages"] count]){ NSString *title=[s stringByReplacingOccurrencesOfString:@"\n" withString:@" "];
+  if(![self.chat[@"messages"] count]){
+    NSString *title=s.length?[s stringByReplacingOccurrencesOfString:@"\n" withString:@" "]:pendingAttachments[0][@"name"];
     if(title.length>60) title=[title substringToIndex:[title rangeOfComposedCharacterSequenceAtIndex:60].location];
-    self.chat[@"title"]=title; }
+    self.chat[@"title"]=title;
+  }
   // Chats are only listed once they contain something.
   if([Chats indexOfObjectIdenticalTo:self.chat]==NSNotFound) [Chats insertObject:self.chat atIndex:0];
-  [self add:@"user" text:s error:NO];
+  NSMutableDictionary *user=[@{@"role":@"user",@"content":s,@"attachments":[pendingAttachments copy]} mutableCopy];
+  [self.chat[@"messages"] addObject:user]; [pendingAttachments removeAllObjects]; [self updateAttachmentUI];
+  Save(); [[NSNotificationCenter defaultCenter] postNotificationName:@"chat" object:self.chat];
   if(!tries.count){ [self add:@"assistant" text:anyKey?@"In Settings, set a model for each provider you added a key for (Custom also needs an endpoint URL).":@"Add an API key in Settings first." error:YES]; return; }
   NSDateFormatter *date=[NSDateFormatter new]; date.dateStyle=NSDateFormatterFullStyle; date.timeStyle=NSDateFormatterShortStyle;
   NSMutableString *sys=[NSMutableString stringWithFormat:@"You are a helpful assistant. It is %@.\n%@\nReference notes:\n%@",[date stringFromDate:[NSDate date]],[D stringForKey:@"system"]?:@"",Knowledge()];
@@ -485,7 +540,7 @@ static NSArray *Pieces(NSString *s){
   [sys appendFormat:@"\n%@",DeviceNote()];
   // Send recent history without our own error messages, starting from a user turn.
   NSMutableArray *history=[NSMutableArray array];
-  for(NSDictionary *m in self.chat[@"messages"]) if(![m[@"error"] boolValue]) [history addObject:@{@"role":m[@"role"],@"content":m[@"content"]}];
+  for(NSDictionary *m in self.chat[@"messages"]) if(![m[@"error"] boolValue]) [history addObject:@{@"role":m[@"role"],@"content":MessageContent(m)}];
   while(history.count>20||(history.count&&![history[0][@"role"] isEqual:@"user"])) [history removeObjectAtIndex:0];
   NSMutableArray *msgs=[NSMutableArray arrayWithObject:@{@"role":@"system",@"content":sys}];
   [msgs addObjectsFromArray:history];
