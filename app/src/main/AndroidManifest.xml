@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="scr.s73.retrochat">
     <uses-permission android:name="android.permission.INTERNET" />
@@ -5,6 +6,14 @@
         android:label="RetroChat"
         android:theme="@android:style/Theme.Light.NoTitleBar"
         android:allowBackup="false">
+        <activity
+            android:name=".SettingsActivity"
+            android:label="Settings"
+            android:configChanges="keyboardHidden|orientation" />
+        <activity
+            android:name=".ChatHistoryActivity"
+            android:label="Saved chats"
+            android:configChanges="keyboardHidden|orientation" />
         <activity
             android:name=".MainActivity"
             android:label="RetroChat"
