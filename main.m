@@ -329,8 +329,8 @@ static id MessageContent(NSDictionary *message){
 }
 
 @interface FilesBrowser:UITableViewController
-@property NSString *directory;
-@property NSMutableArray *selected;
+@property (nonatomic,strong) NSString *directory;
+@property (nonatomic,strong) NSMutableArray *selected;
 @property (nonatomic,copy) void (^completion)(NSArray *);
 -(id)initWithDirectory:(NSString *)directory selected:(NSMutableArray *)selected completion:(void (^)(NSArray *))completion;
 @end
@@ -353,7 +353,9 @@ static id MessageContent(NSDictionary *message){
     NSString *path=[self.directory stringByAppendingPathComponent:name]; BOOL isDir=NO;
     NSDictionary *attrs=[[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
     isDir=[[attrs objectForKey:NSFileType] isEqual:NSFileTypeDirectory];
-    if(isDir||IsSupportedAttachment(path)) [found addObject:@{@"name":name,@"path":path,@"directory":@(isDir)}];
+    unsigned long long bytes=[[attrs objectForKey:NSFileSize] unsignedLongLongValue];
+    if(isDir||(IsSupportedAttachment(path)&&bytes<=15ULL*1024ULL*1024ULL))
+      [found addObject:@{@"name":name,@"path":path,@"directory":@(isDir)}];
   }
   items=[found sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a,NSDictionary *b){
     BOOL ad=[a[@"directory"] boolValue], bd=[b[@"directory"] boolValue];
