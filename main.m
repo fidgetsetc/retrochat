@@ -415,11 +415,12 @@ static NSArray *Pieces(NSString *s){
   }
   return a;
 }
-@implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIButton *attach; UIView *bar; CGFloat kb; NSMutableArray *rows; NSMutableArray *pendingAttachments; }
+@implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIButton *attach; UIView *bar; UIScrollView *attachmentPreview; CGFloat kb; NSMutableArray *rows; NSMutableArray *pendingAttachments; }
 -(void)viewDidLoad{ [super viewDidLoad]; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0;
   table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG();
   if([table respondsToSelector:@selector(setKeyboardDismissMode:)]) table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
   bar=[UIView new]; bar.backgroundColor=Card(); pendingAttachments=[NSMutableArray array];
+  attachmentPreview=[UIScrollView new]; attachmentPreview.showsHorizontalScrollIndicator=NO; attachmentPreview.backgroundColor=Card(); [bar addSubview:attachmentPreview];
   attach=[UIButton buttonWithType:UIButtonTypeCustom]; [attach setTitle:@"+" forState:UIControlStateNormal]; [attach setTitleColor:Accent() forState:UIControlStateNormal];
   attach.titleLabel.font=[UIFont boldSystemFontOfSize:27]; [attach addTarget:self action:@selector(attachmentMenu) forControlEvents:UIControlEventTouchUpInside];
   field=[UITextField new]; field.borderStyle=UITextBorderStyleRoundedRect; field.placeholder=@"Message"; field.textColor=[UIColor blackColor];
@@ -436,7 +437,10 @@ static NSArray *Pieces(NSString *s){
 }
 -(void)dealloc{ [[NSNotificationCenter defaultCenter] removeObserver:self]; table.delegate=nil; table.dataSource=nil; }
 -(void)viewDidLayoutSubviews{ [super viewDidLayoutSubviews]; CGFloat w=self.view.bounds.size.width, h=self.view.bounds.size.height-kb;
-  table.frame=CGRectMake(0,0,w,h-44); bar.frame=CGRectMake(0,h-44,w,44); attach.frame=CGRectMake(4,5,34,34); field.frame=CGRectMake(40,7,w-116,30); send.frame=CGRectMake(w-68,6,60,32); }
+  CGFloat previewH=pendingAttachments.count?76:0, barH=44+previewH;
+  table.frame=CGRectMake(0,0,w,h-barH); bar.frame=CGRectMake(0,h-barH,w,barH);
+  attachmentPreview.frame=CGRectMake(0,0,w,previewH); attachmentPreview.hidden=!pendingAttachments.count;
+  attach.frame=CGRectMake(4,previewH+5,34,34); field.frame=CGRectMake(40,previewH+7,w-116,30); send.frame=CGRectMake(w-68,previewH+6,60,32); }
 -(void)keyboard:(NSNotification*)n{ CGRect f=[n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
   kb=MAX(0,[UIScreen mainScreen].bounds.size.height-f.origin.y); [self.view setNeedsLayout]; [self.view layoutIfNeeded]; [self refresh]; }
 -(void)changed:(NSNotification*)n{ if(n.object==self.chat) [self refresh]; }
@@ -476,6 +480,29 @@ static NSArray *Pieces(NSString *s){
   self.title=@"Copied"; [self performSelector:@selector(status) withObject:nil afterDelay:1]; }
 -(void)updateAttachmentUI{
   field.placeholder=pendingAttachments.count?[NSString stringWithFormat:@"Message (%lu attached)",(unsigned long)pendingAttachments.count]:@"Message";
+  for(UIView *v in [attachmentPreview.subviews copy]) [v removeFromSuperview];
+  CGFloat x=6;
+  for(NSUInteger i=0;i<pendingAttachments.count;i++){
+    NSDictionary *file=pendingAttachments[i]; NSString *path=file[@"path"], *name=file[@"name"]?:@"File";
+    UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(x,3,68,68)]; tile.backgroundColor=BG(); tile.layer.cornerRadius=7; tile.tag=i;
+    UIImageView *thumb=[[UIImageView alloc] initWithFrame:CGRectMake(11,3,46,44)]; thumb.contentMode=UIViewContentModeScaleAspectFit;
+    UIImage *image=IsImageFile(path)?[UIImage imageWithContentsOfFile:path]:nil;
+    if(!image&&IsPDFFile(path)){
+      CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path]);
+      if(doc){ CGPDFPageRef page=CGPDFDocumentGetPage(doc,1); if(page){ CGRect box=CGPDFPageGetBoxRect(page,kCGPDFMediaBox); CGFloat scale=MIN(1.0,180/MAX(box.size.width,box.size.height)); CGSize size=CGSizeMake(MAX(1,box.size.width*scale),MAX(1,box.size.height*scale));
+          UIGraphicsBeginImageContext(size); CGContextRef ctx=UIGraphicsGetCurrentContext(); CGContextSetRGBFillColor(ctx,1,1,1,1); CGContextFillRect(ctx,CGRectMake(0,0,size.width,size.height)); CGContextTranslateCTM(ctx,0,size.height); CGContextScaleCTM(ctx,scale,-scale); CGContextDrawPDFPage(ctx,page); image=UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
+        CGPDFDocumentRelease(doc); }
+    }
+    if(image) thumb.image=image; else { UILabel *glyph=[[UILabel alloc] initWithFrame:thumb.bounds]; glyph.text=IsPDFFile(path)?@"PDF":(IsTextFile(path)?@"TXT":@"FILE"); glyph.textAlignment=NSTextAlignmentCenter; glyph.font=[UIFont boldSystemFontOfSize:13]; glyph.textColor=Accent(); [thumb addSubview:glyph]; }
+    [tile addSubview:thumb];
+    UILabel *label=[[UILabel alloc] initWithFrame:CGRectMake(2,48,64,17)]; label.text=name; label.font=[UIFont systemFontOfSize:9]; label.textAlignment=NSTextAlignmentCenter; label.textColor=Text(); label.lineBreakMode=NSLineBreakByTruncatingMiddle; [tile addSubview:label];
+    UIButton *remove=[UIButton buttonWithType:UIButtonTypeCustom]; remove.frame=CGRectMake(50,0,18,18); remove.backgroundColor=RGB(210,55,55); remove.layer.cornerRadius=9; [remove setTitle:@"×" forState:UIControlStateNormal]; remove.titleLabel.font=[UIFont boldSystemFontOfSize:14]; remove.tag=i; [remove addTarget:self action:@selector(removeAttachment:) forControlEvents:UIControlEventTouchUpInside]; [tile addSubview:remove];
+    [attachmentPreview addSubview:tile]; x+=74;
+  }
+  attachmentPreview.contentSize=CGSizeMake(x,76); [self.view setNeedsLayout];
+}
+-(void)removeAttachment:(UIButton*)button{
+  if(button.tag<pendingAttachments.count){ [pendingAttachments removeObjectAtIndex:button.tag]; [self updateAttachmentUI]; }
 }
 -(void)attachmentMenu{
   UIActionSheet *menu=[[UIActionSheet alloc] initWithTitle:@"Add attachment" delegate:self cancelButtonTitle:@"Cancel" destructiveButtonTitle:nil otherButtonTitles:@"Camera",@"Photos",@"Files",pendingAttachments.count?@"Clear attachments":nil,nil];
