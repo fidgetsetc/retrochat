@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
-    private void welcome() { addBubble("Welcome to RetroChat.\\nOpen Settings to configure an API, or go back to reopen a saved chat.",false); }
+    private void welcome() { } // iOS starts with an empty chat
     private void addBubble(String value, boolean mine) {
         TextView b = new TextView(this);
         b.setText(value);
