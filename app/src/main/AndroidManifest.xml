@@ -12,13 +12,14 @@
             android:configChanges="keyboardHidden|orientation" />
         <activity
             android:name=".ChatHistoryActivity"
-            android:label="Saved chats"
+            android:label="RetroChat"
             android:configChanges="keyboardHidden|orientation" />
         <activity
             android:name=".MainActivity"
-            android:label="RetroChat"
+            android:label="Conversation"
             android:configChanges="keyboardHidden|orientation"
-            android:screenOrientation="unspecified">
+            android:screenOrientation="unspecified" />
+        <activity android:name=".ChatHistoryActivity" android:label="RetroChat" android:configChanges="keyboardHidden|orientation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
