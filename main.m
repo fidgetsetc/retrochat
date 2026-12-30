@@ -449,6 +449,7 @@ static NSArray *Pieces(NSString *s){
   for(NSDictionary *m in self.chat[@"messages"]){
     NSString *display=m[@"content"]?:@"";
     NSArray *pieces=Pieces(display);
+    if(!pieces.count&&[m[@"attachments"] count]) pieces=@[@""];
     for(NSUInteger n=0;n<pieces.count;n++) [rows addObject:@[m,pieces[n],@(n==pieces.count-1)]];
   }
   [table reloadData]; [self status];
@@ -462,15 +463,15 @@ static NSArray *Pieces(NSString *s){
   }
 -(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{
   NSArray *row=rows[i.row]; CGFloat h=ceil([self sizeFor:row[1]].height)+28;
-  if([row[2] boolValue]&&[row[0][@"attachments"] count]) h+=76;
+  if([row[2] boolValue]&&[row[0][@"attachments"] count]) h+=128;
   return h;
 }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
   NSArray *row=rows[i.row]; NSDictionary *m=row[0]; NSString *text=row[1]; BOOL showFiles=[row[2] boolValue]&&[m[@"attachments"] count];
   BOOL me=[m[@"role"] isEqual:@"user"]; CGSize z=[self sizeFor:text]; CGFloat textH=ceil(z.height);
   UITableViewCell *c=[UITableViewCell new]; c.backgroundColor=[UIColor clearColor]; c.selectionStyle=0;
-  CGFloat w=ceil(z.width)+24, x=me?t.bounds.size.width-w-8:8, rad=STYLE==2?2:16;
-  CGFloat bubbleH=textH+20+(showFiles?76:0);
+  CGFloat w=MAX(ceil(z.width)+24,showFiles?136:24), x=me?t.bounds.size.width-w-8:8, rad=STYLE==2?2:16;
+  CGFloat bubbleH=textH+20+(showFiles?128:0);
   UIView *b=[[UIView alloc] initWithFrame:CGRectMake(x,4,w,bubbleH)]; UIColor *col=me?Accent():Card();
   b.backgroundColor=col; b.layer.cornerRadius=rad;
   if(STYLE==0){ UIImageView *g=[[UIImageView alloc] initWithImage:[Gloss(col,b.frame.size.height,16) resizableImageWithCapInsets:UIEdgeInsetsMake(0,16,0,16)]]; g.frame=b.bounds; b.backgroundColor=nil; [b addSubview:g]; }
@@ -479,12 +480,12 @@ static NSArray *Pieces(NSString *s){
   UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),textH)]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=text; l.textColor=me?On():Text();
   [b addSubview:l];
   if(showFiles){
-    UIScrollView *strip=[[UIScrollView alloc] initWithFrame:CGRectMake(8,textH+16,w-16,68)]; strip.showsHorizontalScrollIndicator=NO;
+    UIScrollView *strip=[[UIScrollView alloc] initWithFrame:CGRectMake(8,textH+16,w-16,120)]; strip.showsHorizontalScrollIndicator=NO;
     CGFloat fx=0;
     for(NSDictionary *file in m[@"attachments"]){
       NSString *path=file[@"path"], *name=file[@"name"]?:@"File";
-      UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(fx,0,62,66)]; tile.backgroundColor=me?[UIColor colorWithWhite:0 alpha:.13]:BG(); tile.layer.cornerRadius=6;
-      UIImageView *thumb=[[UIImageView alloc] initWithFrame:CGRectMake(8,2,46,43)]; thumb.contentMode=UIViewContentModeScaleAspectFit;
+      UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(fx,0,112,116)]; tile.backgroundColor=me?[UIColor colorWithWhite:0 alpha:.13]:BG(); tile.layer.cornerRadius=7; tile.clipsToBounds=YES;
+      UIImageView *thumb=[[UIImageView alloc] initWithFrame:CGRectMake(6,6,100,92)]; thumb.contentMode=UIViewContentModeScaleAspectFit; thumb.clipsToBounds=YES;
       UIImage *image=IsImageFile(path)?[UIImage imageWithContentsOfFile:path]:nil;
       if(!image&&IsPDFFile(path)){
         CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path]);
@@ -498,14 +499,18 @@ static NSArray *Pieces(NSString *s){
         } CGPDFDocumentRelease(doc); }
       }
       if(image) thumb.image=image;
-      else { UILabel *glyph=[[UILabel alloc] initWithFrame:thumb.bounds]; glyph.text=IsPDFFile(path)?@"PDF":(IsTextFile(path)?@"TXT":@"FILE");
-        glyph.textAlignment=NSTextAlignmentCenter; glyph.font=[UIFont boldSystemFontOfSize:13]; glyph.textColor=me?On():Accent(); [thumb addSubview:glyph]; }
+      else if(IsTextFile(path)) {
+        NSString *preview=[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil]?:@"";
+        if(preview.length>220) preview=[[preview substringToIndex:220] stringByAppendingString:@"…"];
+        UILabel *snippet=[[UILabel alloc] initWithFrame:thumb.bounds]; snippet.text=preview; snippet.numberOfLines=0; snippet.font=[UIFont systemFontOfSize:8]; snippet.textColor=me?On():Text(); snippet.backgroundColor=[UIColor colorWithWhite:0 alpha:.04]; [thumb addSubview:snippet];
+      } else { UILabel *glyph=[[UILabel alloc] initWithFrame:thumb.bounds]; glyph.text=IsPDFFile(path)?@"PDF":@"FILE";
+        glyph.textAlignment=NSTextAlignmentCenter; glyph.font=[UIFont boldSystemFontOfSize:20]; glyph.textColor=me?On():Accent(); [thumb addSubview:glyph]; }
       [tile addSubview:thumb];
-      UILabel *nameLabel=[[UILabel alloc] initWithFrame:CGRectMake(1,47,60,17)]; nameLabel.text=name; nameLabel.font=[UIFont systemFontOfSize:8];
+      UILabel *nameLabel=[[UILabel alloc] initWithFrame:CGRectMake(4,101,104,13)]; nameLabel.text=name; nameLabel.font=[UIFont systemFontOfSize:9];
       nameLabel.textAlignment=NSTextAlignmentCenter; nameLabel.textColor=me?On():Text(); nameLabel.lineBreakMode=NSLineBreakByTruncatingMiddle;
-      [tile addSubview:nameLabel]; [strip addSubview:tile]; fx+=66;
+      [tile addSubview:nameLabel]; [strip addSubview:tile]; fx+=118;
     }
-    strip.contentSize=CGSizeMake(fx,68); [b addSubview:strip];
+    strip.contentSize=CGSizeMake(fx,120); [b addSubview:strip];
   }
   [c.contentView addSubview:b]; return c;
 }
