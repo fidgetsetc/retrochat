@@ -18,9 +18,13 @@ static NSString *URLFor(NSString *p){
 }
 static NSString *K(NSString *a,NSString *p){ return [a stringByAppendingString:p]; }
 static NSString *Trim(NSString *s){ return [s?:@"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; }
+static NSString *DefaultGoogleModel(void){ return @"gemini-3.8-flash"; }
+static NSString *DefaultOpenRouterModel(void){ return @"openrouter/auto"; }
+static NSString *FreeGoogleModel(void){ return @"gemini-3-flash-preview"; }
+static NSString *FreeOpenRouterModel(void){ return @"openrouter/free"; }
 // Free mode uses fixed models without overwriting the ones the user typed.
 static NSString *ModelFor(NSString *p){
-  if(FREE) return [p isEqual:@"Google"]?@"gemini-3.8-flash":@"openrouter/free";
+  if(FREE) return [p isEqual:@"Google"]?FreeGoogleModel():FreeOpenRouterModel();
   return Trim([D stringForKey:K(@"model",p)]);
 }
 static UIColor *Hex(NSInteger v){ return RGB(((v>>16)&255),((v>>8)&255),(v&255)); }
@@ -175,7 +179,7 @@ static NSString *DeviceNote(void){
   NSScanner *x=[NSScanner scannerWithString:t]; BOOL ok=t.length==6&&[x scanHexInt:&v]&&x.isAtEnd; [self pick:ok?v:[D integerForKey:@"color"]]; }
 @end
 
-@interface Settings:UITableViewController @end
+@interface Settings:UITableViewController<UIAlertViewDelegate> @end
 @implementation Settings { NSArray *rows; }
 -(instancetype)init{ self=[super initWithStyle:UITableViewStyleGrouped]; self.title=@"Settings"; return self; }
 -(void)reload{
@@ -207,7 +211,23 @@ static NSString *DeviceNote(void){
   return c;
 }
 -(void)flip:(UISwitch*)s{ NSString *k=rows[s.tag/100][s.tag%100][2]; [D setBool:s.on forKey:k];
+  if([k isEqual:@"free"]){
+    if(s.on){
+      UIAlertView *a=[[UIAlertView alloc] initWithTitle:@"Free mode"
+        message:[NSString stringWithFormat:@"Set models to known working free-tier models?\nGoogle: %@\nOpenRouter: %@",FreeGoogleModel(),FreeOpenRouterModel()]
+        delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Set models",nil];
+      [a show];
+    } else {
+      [D setObject:DefaultGoogleModel() forKey:@"modelGoogle"];
+      [D setObject:DefaultOpenRouterModel() forKey:@"modelOpenRouter"];
+    }
+  }
   [self reload]; }
+-(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{
+  if(i!=a.cancelButtonIndex){
+    [D setObject:FreeGoogleModel() forKey:@"modelGoogle"];
+    [D setObject:FreeOpenRouterModel() forKey:@"modelOpenRouter"];
+    [self reload]; } }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row]; [t deselectRowAtIndexPath:i animated:YES];
   if([r[1] isEqual:@"theme"]) [self.navigationController pushViewController:[ThemeList new] animated:YES];
@@ -378,7 +398,7 @@ static NSArray *Pieces(NSString *s){
 @end
 @implementation App
 -(BOOL)application:(UIApplication*)a didFinishLaunchingWithOptions:(NSDictionary*)o{
-  [D registerDefaults:@{@"color":@0x007AFF,@"modelGoogle":@"gemini-3.8-flash",@"modelOpenRouter":@"openrouter/free"}];
+  [D registerDefaults:@{@"color":@0x007AFF,@"modelGoogle":DefaultGoogleModel(),@"modelOpenRouter":DefaultOpenRouterModel()}];
   LoadChats();
   OpenDB();
   self.window=[[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
