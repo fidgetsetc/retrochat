@@ -251,53 +251,72 @@ public class MainActivity extends Activity {
     }
 
     private void requestReply() {
-        HttpURLConnection c=null;
-        String answer;
-        try {
-            JSONObject body=new JSONObject();
-            body.put("model",pvalue("model","gpt-4o-mini"));
-            JSONArray messages=new JSONArray();
-            String system=pref("system","");
-            if(system.length()>0){ JSONObject s=new JSONObject(); s.put("role","system"); s.put("content",system); messages.put(s); }
-            for(int i=0;i<history.length();i++) messages.put(history.getJSONObject(i));
-            body.put("messages",messages);
-            addNumber(body,"temperature");
-            addNumber(body,"top_p");
-            addNumber(body,"frequency_penalty");
-            addNumber(body,"presence_penalty");
-            String max=pref("max_tokens","");
-            if(max.length()>0) body.put("max_tokens",Integer.parseInt(max));
-            c=(HttpURLConnection)new URL(endpoint()).openConnection();
-            c.setRequestMethod("POST");
-            c.setConnectTimeout(numberPref("connect_timeout",20000));
-            c.setReadTimeout(numberPref("read_timeout",60000));
-            c.setDoOutput(true);
-            c.setRequestProperty("Content-Type","application/json; charset=utf-8");
-            c.setRequestProperty("Authorization","Bearer "+nextApiKey());
-            setHeader(c,"OpenAI-Organization",pref("organization",""));
-            setHeader(c,"HTTP-Referer",pref("http_referer",""));
-            setHeader(c,"X-Title",pref("app_title",""));
-            String[] headers=pref("headers","").split("\\n");
-            for(int i=0;i<headers.length;i++){ int k=headers[i].indexOf(':'); if(k>0)c.setRequestProperty(headers[i].substring(0,k).trim(),headers[i].substring(k+1).trim()); }
-            byte[] bytes=body.toString().getBytes("UTF-8");
-            c.setFixedLengthStreamingMode(bytes.length);
-            OutputStream out=c.getOutputStream(); out.write(bytes); out.close();
-            int code=c.getResponseCode();
-            InputStream stream=code>=200&&code<300?c.getInputStream():c.getErrorStream();
-            BufferedReader reader=new BufferedReader(new InputStreamReader(stream,"UTF-8"));
-            StringBuilder response=new StringBuilder(); String line;
-            while((line=reader.readLine())!=null)response.append(line);
-            reader.close();
-            JSONObject json=new JSONObject(response.toString());
-            if(code<200||code>=300) answer="Request failed (HTTP "+code+"): "+json.toString();
-            else answer=json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
-        } catch(Exception e) { answer="API error: "+e.getMessage(); }
-        finally { if(c!=null)c.disconnect(); }
+        String answer = "No API keys are configured.";
+        String raw = pvalue("key", "");
+        String[] lines = raw.split("\\r?\\n");
+        java.util.ArrayList<String> keys = new java.util.ArrayList<String>();
+        for (int i=0;i<lines.length;i++) if(lines[i].trim().length()>0) keys.add(lines[i].trim());
+        if(keys.size()==0) {
+            final String result = answer;
+            handler.post(new Runnable(){ public void run(){
+                if(conversation.getChildCount()>0)conversation.removeViewAt(conversation.getChildCount()-1);
+                addBubble(result,false); busy=false; send.setEnabled(true);
+            }});
+            return;
+        }
+        int startIndex = prefs.getInt("key_index_" + provider(),0) % keys.size();
+        for(int attempt=0;attempt<keys.size();attempt++) {
+            String apiKey = keys.get((startIndex+attempt)%keys.size());
+            HttpURLConnection c=null;
+            try {
+                JSONObject body=new JSONObject();
+                body.put("model",pvalue("model","gpt-4o-mini"));
+                JSONArray messages=new JSONArray();
+                String system=pref("system","");
+                if(system.length()>0){ JSONObject s=new JSONObject(); s.put("role","system"); s.put("content",system); messages.put(s); }
+                for(int i=0;i<history.length();i++) messages.put(history.getJSONObject(i));
+                body.put("messages",messages);
+                addNumber(body,"temperature"); addNumber(body,"top_p");
+                addNumber(body,"frequency_penalty"); addNumber(body,"presence_penalty");
+                String max=pref("max_tokens","");
+                if(max.length()>0) body.put("max_tokens",Integer.parseInt(max));
+                c=(HttpURLConnection)new URL(endpoint()).openConnection();
+                c.setRequestMethod("POST");
+                c.setConnectTimeout(numberPref("connect_timeout",20000));
+                c.setReadTimeout(numberPref("read_timeout",60000));
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                c.setRequestProperty("Authorization","Bearer "+apiKey);
+                setHeader(c,"OpenAI-Organization",pref("organization",""));
+                setHeader(c,"HTTP-Referer",pref("http_referer",""));
+                setHeader(c,"X-Title",pref("app_title",""));
+                String[] headers=pref("headers","").split("\\n");
+                for(int i=0;i<headers.length;i++){ int k=headers[i].indexOf(':'); if(k>0)c.setRequestProperty(headers[i].substring(0,k).trim(),headers[i].substring(k+1).trim()); }
+                byte[] bytes=body.toString().getBytes("UTF-8");
+                c.setFixedLengthStreamingMode(bytes.length);
+                OutputStream out=c.getOutputStream(); out.write(bytes); out.close();
+                int code=c.getResponseCode();
+                InputStream stream=code>=200&&code<300?c.getInputStream():c.getErrorStream();
+                BufferedReader reader=new BufferedReader(new InputStreamReader(stream,"UTF-8"));
+                StringBuilder response=new StringBuilder(); String line;
+                while((line=reader.readLine())!=null)response.append(line);
+                reader.close();
+                JSONObject json=new JSONObject(response.toString());
+                if(code>=200&&code<300) {
+                    answer=json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
+                    if(answer.length()>0) {
+                        prefs.edit().putInt("key_index_"+provider(),(startIndex+attempt+1)%keys.size()).commit();
+                        break;
+                    }
+                } else answer="Request failed (HTTP "+code+"): "+json.toString();
+            } catch(Exception e) { answer="API error: "+e.getMessage(); }
+            finally { if(c!=null)c.disconnect(); }
+        }
         final String result=answer;
         handler.post(new Runnable(){ public void run(){
             if(conversation.getChildCount()>0)conversation.removeViewAt(conversation.getChildCount()-1);
             addBubble(result,false);
-            if(!result.startsWith("API error:")&&!result.startsWith("Request failed")) addMessage("assistant",result);
+            if(!result.startsWith("API error:")&&!result.startsWith("Request failed")&&!result.equals("No API keys are configured.")) addMessage("assistant",result);
             busy=false; send.setEnabled(true);
         }});
     }
