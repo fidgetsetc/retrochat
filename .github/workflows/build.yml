@@ -14,11 +14,17 @@ jobs:
       THEOS: /home/runner/theos
     steps:
       - uses: actions/checkout@v4
-      - name: Install Theos and iOS 9.3 SDK
+      - name: Install Theos, iOS toolchain, and iOS 9.3 SDK
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential clang git perl make python3
-          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          sudo apt-get install -y build-essential fakeroot libtinfo6 curl git perl make python3 zip rsync
+          git clone --recursive --depth=1 https://github.com/theos/theos.git "$THEOS"
+
+          mkdir -p "$THEOS/toolchain"
+          curl -fL https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz \
+            | tar -xJf - -C "$THEOS/toolchain/"
+          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
+
           mkdir -p "$THEOS/sdks"
           git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks /tmp/sdks
           git -C /tmp/sdks sparse-checkout set iPhoneOS9.3.sdk
