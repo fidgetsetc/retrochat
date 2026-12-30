@@ -2,8 +2,7 @@ name: Build
 on:
   push:
     branches: ['**']
-    tags: ['v*']
-  workflow_dispatch:
+    workflow_dispatch:
 permissions:
   contents: write
 concurrency: build-${{ github.ref }}
@@ -103,9 +102,3 @@ jobs:
           timestamp="$(date -u +%Y%m%d-%H%M%S)"
           tag="rolling-$timestamp"
           gh release create "$tag" packages/* android-release/*.apk --prerelease --target "$GITHUB_SHA" --title "Rolling build $timestamp UTC" --notes "Built from $GITHUB_SHA at $timestamp UTC. build-stamp: $BUILD_STAMP"
-      - name: Publish release
-        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" packages/* android-release/*.apk --title "RetroChat ${GITHUB_REF_NAME#v}" --notes "build-stamp: $BUILD_STAMP" --generate-notes

@@ -67,7 +67,7 @@ public class SettingsActivity extends Activity {
         TextView t = ui.label(on ? "ON" : "OFF", 13, on ? ui.on() : 0xFF555555);
         t.setGravity(Gravity.CENTER); t.setTypeface(null, 1); t.setMinWidth(ui.dp(68)); t.setMinHeight(ui.dp(28));
         t.setBackgroundDrawable(ui.box(on ? ui.accent() : 0xFFE5E5EA, 14, ui.style()==0));
-        row(title, t, new View.OnClickListener() { public void onClick(View v) { ui.p.edit().putBoolean(key, !on).commit(); show(""); } });
+        row(title, t, new View.OnClickListener() { public void onClick(View v) { ui.p.edit().putBoolean(key, !on).commit(); show(""); if (key.equals("rolling")) Updater.check(SettingsActivity.this, true); } });
     }
 
     private void main() {
@@ -93,7 +93,7 @@ public class SettingsActivity extends Activity {
         section("Updates");
         toggle("Rolling updates", "rolling");
         link("Check for updates", "", new View.OnClickListener() { public void onClick(View v) { Updater.check(SettingsActivity.this, true); } });
-        footer("Off checks stable releases only. On also includes rolling pre-releases.");
+        footer("Stable checks manually published stable-v* tags. Rolling checks rolling builds. Changing channels checks the selected channel.");
         section("");
         link("Export settings", "", new View.OnClickListener() { public void onClick(View v) { exportMenu(); } });
         link("Import settings", "", new View.OnClickListener() { public void onClick(View v) { importPath(); } });

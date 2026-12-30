@@ -1,6 +1,6 @@
 Package: s73.scr.retrochat
 Name: RetroChat
-Version: 1.1
+Version: 1.2
 Architecture: iphoneos-arm
 Depends: firmware (>= 6.0)
 Description: AI chat for iOS 6-9 using your own API keys

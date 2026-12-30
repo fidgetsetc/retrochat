@@ -16,7 +16,7 @@ android {
         targetSdk 19
         versionCode 200 + (System.getenv('GITHUB_RUN_NUMBER') ?: '0').toInteger()
         resValue 'string', 'build_stamp', System.getenv('BUILD_STAMP') ?: '0'
-        versionName '2.0-experimental'
+        versionName '1.2'
     }
 
     signingConfigs {

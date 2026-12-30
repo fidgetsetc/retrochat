@@ -7,7 +7,7 @@
 #define STYLE [D integerForKey:@"style"]
 #define DARK [D boolForKey:@"dark"]
 #define FREE [D boolForKey:@"free"]
-#define VERSION @"1.1"
+#define VERSION @"1.2"
 
 static NSArray *Providers(void){
   NSArray *defaults=FREE?@[@"Google",@"OpenRouter"]:@[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"];
@@ -252,7 +252,7 @@ static void ApplySettings(NSDictionary *s){
     done(d,[res isKindOfClass:[NSHTTPURLResponse class]]?[(NSHTTPURLResponse*)res statusCode]:0); }]; }
 -(void)check:(UIViewController*)from manual:(BOOL)manual{
   host=from; BOOL rolling=[D boolForKey:@"rolling"], deb=[[NSBundle mainBundle].bundlePath hasPrefix:@"/Applications/"];
-  NSString *api=[@"https://api.github.com/repos/fidgetsetc/retrochat/releases" stringByAppendingString:rolling?@"?per_page=20":@"/latest"];
+  NSString *api=@"https://api.github.com/repos/fidgetsetc/retrochat/releases?per_page=100";
   [self fetch:[NSURL URLWithString:api] then:^(NSData *d,NSInteger code){
     id j=code==200&&d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;
     if([j isKindOfClass:[NSDictionary class]]) j=@[j];
@@ -260,7 +260,8 @@ static void ApplySettings(NSDictionary *s){
     long long best=BUILD_STAMP; NSString *found=nil;
     for(NSDictionary *r in j){
       NSString *body=[r[@"body"] isKindOfClass:[NSString class]]?r[@"body"]:@"";
-      NSRange at=[body rangeOfString:@"build-stamp: "]; if(at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
+      NSString *tag=[r[@"tag_name"] isKindOfClass:[NSString class]]?r[@"tag_name"]:@""; BOOL channelMatch=rolling?([tag hasPrefix:@"rolling-"]||[r[@"prerelease"] boolValue]):[tag hasPrefix:@"stable-v"];
+       NSRange at=[body rangeOfString:@"build-stamp: "]; if(!channelMatch||at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
       long long stamp=[[body substringFromIndex:NSMaxRange(at)] longLongValue]; if(stamp<=best) continue;
       for(NSDictionary *f in r[@"assets"]){ NSString *u=f[@"browser_download_url"];
         if([u hasPrefix:REPO]&&[u hasSuffix:deb?@".deb":@".ipa"]){ found=u; best=stamp; } } }
@@ -312,7 +313,7 @@ static void ApplySettings(NSDictionary *s){
   if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. Provider order and key-line order determine retry order. A Google key with billing turned on can still be charged.";
   if(s==1) return @"Keys are stored unencrypted on this device.";
   if(s==3) return [NSString stringWithFormat:@"Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat %@ by s73.scr",VERSION];
-  if(s==4) return @"Off checks stable releases only. On also includes rolling pre-releases.";
+  if(s==4) return @"Stable checks manually published stable-v* tags. Rolling checks rolling builds. Changing channels checks the selected channel.";
   if(s==5) return @"The file includes your API keys, memory and notes, but not chats.";
   return nil; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
@@ -338,7 +339,7 @@ static void ApplySettings(NSDictionary *s){
       [D setObject:DefaultOpenRouterModel() forKey:@"modelOpenRouter"];
     }
   }
-  [self reload]; }
+  [self reload]; if([k isEqual:@"rolling"]) [[Updater shared] check:self manual:YES]; }
 -(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{
   if(a.tag==1){ if(i==1) [self ask:@"Set a password" tag:2 style:UIAlertViewStyleLoginAndPasswordInput]; else if(i==2) [self export:nil]; return; }
   if(a.tag){ if(i==a.cancelButtonIndex) return;
