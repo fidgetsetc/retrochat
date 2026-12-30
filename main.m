@@ -289,7 +289,7 @@ static NSArray *Pieces(NSString *s){
   UIFont *font=[UIFont systemFontOfSize:15];
   if([s respondsToSelector:@selector(boundingRectWithSize:options:attributes:context:)])
     return [s boundingRectWithSize:CGSizeMake(230,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:font} context:nil].size;
-  return [s sizeWithFont:font constrainedToSize:CGSizeMake(230,CGFLOAT_MAX) lineBreakMode:UILineBreakModeWordWrap];
+  return [s sizeWithFont:font constrainedToSize:CGSizeMake(230,CGFLOAT_MAX) lineBreakMode:NSLineBreakByWordWrapping];
   }
 -(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{ return ceil([self sizeFor:rows[i.row][1]].height)+28; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
@@ -364,7 +364,7 @@ static NSArray *Pieces(NSString *s){
         [self add:@"assistant" text:[NSString stringWithFormat:@"Could not get a reply. %@%@: %@",p,status,why] error:YES]; }
     }); };
   if(NSClassFromString(@"NSURLSession")) [[[NSURLSession sharedSession] dataTaskWithRequest:r completionHandler:done] resume];
-  else [NSURLConnection sendAsynchronousRequest:r queue:[NSOperationQueue new] completionHandler:done];
+  else [NSURLConnection sendAsynchronousRequest:r queue:[NSOperationQueue new] completionHandler:^(NSURLResponse *res, NSData *data, NSError *error){ done(data,res,error); }];
 }
 -(void)finish:(NSString*)out{
   NSRegularExpression *x=[NSRegularExpression regularExpressionWithPattern:@"<mem>(.*?)</mem>" options:NSRegularExpressionDotMatchesLineSeparators error:nil];
