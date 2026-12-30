@@ -51,7 +51,7 @@ static void Theme(UINavigationController *n){
   [b setBackgroundImage:nil forBarMetrics:UIBarMetricsDefault];
   UIColor *on=(STYLE==0&&DARK)?[UIColor whiteColor]:On();
   b.translucent=NO; b.barStyle=(flat?DARK:![on isEqual:[UIColor blackColor]])?UIBarStyleBlack:UIBarStyleDefault;
-  b.barTintColor=STYLE==2?Accent():(DARK?RGB(35,35,40):nil);
+  if([b respondsToSelector:@selector(setBarTintColor:)]) b.barTintColor=STYLE==2?Accent():(DARK?RGB(35,35,40):nil);
   b.tintColor=flat?Accent():on;
   if(STYLE==0) [b setBackgroundImage:[Gloss(DARK?RGB(45,45,52):Accent(),64,0) resizableImageWithCapInsets:UIEdgeInsetsZero] forBarMetrics:UIBarMetricsDefault];
   b.titleTextAttributes=@{NSForegroundColorAttributeName:flat?Text():on};
@@ -127,7 +127,7 @@ static NSString *DeviceNote(void){
 @property NSString *key;
 @end
 @implementation Editor { UITextView *tv; }
--(void)viewDidLoad{ [super viewDidLoad]; self.edgesForExtendedLayout=0;
+-(void)viewDidLoad{ [super viewDidLoad]; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0;
   tv=[[UITextView alloc] initWithFrame:self.view.bounds]; tv.autoresizingMask=18; tv.font=[UIFont systemFontOfSize:15];
   tv.backgroundColor=Card(); tv.textColor=Text(); tv.autocorrectionType=UITextAutocorrectionTypeNo; tv.autocapitalizationType=0;
   if([self.key isEqual:@"customURL"]) tv.keyboardType=UIKeyboardTypeURL;
@@ -158,7 +158,7 @@ static NSString *DeviceNote(void){
 
 @interface ColorPicker:UIViewController<UITextFieldDelegate> @end
 @implementation ColorPicker { UITextField *hex; NSMutableArray *sliders; }
--(void)viewDidLoad{ [super viewDidLoad]; self.title=@"Accent colour"; self.edgesForExtendedLayout=0; self.view.backgroundColor=BG();
+-(void)viewDidLoad{ [super viewDidLoad]; self.title=@"Accent colour"; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0; self.view.backgroundColor=BG();
   CGFloat w=self.view.bounds.size.width, left=(w-304)/2;
   hex=[[UITextField alloc] initWithFrame:CGRectMake(left,10,304,32)]; hex.borderStyle=UITextBorderStyleRoundedRect; hex.textAlignment=NSTextAlignmentCenter;
   hex.delegate=self; hex.returnKeyType=UIReturnKeyDone; hex.autocorrectionType=UITextAutocorrectionTypeNo; [self.view addSubview:hex];
@@ -257,8 +257,9 @@ static NSArray *Pieces(NSString *s){
   return a;
 }
 @implementation Chat { UITableView *table; UITextField *field; UIButton *send; UIView *bar; CGFloat kb; NSMutableArray *rows; }
--(void)viewDidLoad{ [super viewDidLoad]; self.edgesForExtendedLayout=0;
-  table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG(); table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
+-(void)viewDidLoad{ [super viewDidLoad]; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0;
+  table=[UITableView new]; table.dataSource=self; table.delegate=self; table.separatorStyle=0; table.backgroundColor=BG();
+  if([table respondsToSelector:@selector(setKeyboardDismissMode:)]) table.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
   bar=[UIView new]; bar.backgroundColor=Card();
   field=[UITextField new]; field.borderStyle=UITextBorderStyleRoundedRect; field.placeholder=@"Message"; field.textColor=[UIColor blackColor];
   send=[UIButton buttonWithType:UIButtonTypeCustom]; [send setTitle:@"Send" forState:0]; [send setTitleColor:On() forState:0];
@@ -284,7 +285,12 @@ static NSArray *Pieces(NSString *s){
   [table reloadData]; [self status];
   if(rows.count) [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:rows.count-1 inSection:0] atScrollPosition:UITableViewScrollPositionBottom animated:NO]; }
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return rows.count; }
--(CGSize)sizeFor:(NSString*)s{ return [s boundingRectWithSize:CGSizeMake(230,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:[UIFont systemFontOfSize:15]} context:nil].size; }
+-(CGSize)sizeFor:(NSString*)s{
+  UIFont *font=[UIFont systemFontOfSize:15];
+  if([s respondsToSelector:@selector(boundingRectWithSize:options:attributes:context:)])
+    return [s boundingRectWithSize:CGSizeMake(230,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:font} context:nil].size;
+  return [s sizeWithFont:font constrainedToSize:CGSizeMake(230,CGFLOAT_MAX) lineBreakMode:UILineBreakModeWordWrap];
+  }
 -(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{ return ceil([self sizeFor:rows[i.row][1]].height)+28; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
   NSDictionary *m=rows[i.row][0]; NSString *text=rows[i.row][1]; BOOL me=[m[@"role"] isEqual:@"user"]; CGSize z=[self sizeFor:text];
@@ -337,7 +343,7 @@ static NSArray *Pieces(NSString *s){
   [r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
   [r setValue:[@"Bearer " stringByAppendingString:tries[i][1]] forHTTPHeaderField:@"Authorization"];
   r.HTTPBody=[NSJSONSerialization dataWithJSONObject:@{@"model":ModelFor(p),@"messages":msgs} options:0 error:nil];
-  [[[NSURLSession sharedSession] dataTaskWithRequest:r completionHandler:^(NSData *d,NSURLResponse *res,NSError *e){
+  void (^done)(NSData*,NSURLResponse*,NSError*)=^(NSData *d,NSURLResponse *res,NSError *e){
     id j=d.length?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;
     NSInteger code=[res isKindOfClass:[NSHTTPURLResponse class]]?[(NSHTTPURLResponse*)res statusCode]:0;
     // Replies can be any shape (Google wraps errors in an array), so check every level.
@@ -356,7 +362,9 @@ static NSArray *Pieces(NSString *s){
       else { [Busy removeObjectIdenticalTo:self.chat];
         NSString *status=code?[NSString stringWithFormat:@" (HTTP %ld)",(long)code]:@"";
         [self add:@"assistant" text:[NSString stringWithFormat:@"Could not get a reply. %@%@: %@",p,status,why] error:YES]; }
-    }); }] resume];
+    }); };
+  if(NSClassFromString(@"NSURLSession")) [[[NSURLSession sharedSession] dataTaskWithRequest:r completionHandler:done] resume];
+  else [NSURLConnection sendAsynchronousRequest:r queue:[NSOperationQueue new] completionHandler:done];
 }
 -(void)finish:(NSString*)out{
   NSRegularExpression *x=[NSRegularExpression regularExpressionWithPattern:@"<mem>(.*?)</mem>" options:NSRegularExpressionDotMatchesLineSeparators error:nil];
