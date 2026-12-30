@@ -1,5 +1,5 @@
 # RetroChat
-RetroChat is an AI-generated AI frontend for legacy iOS (7-9 at this moment, older versions will later be supported).
+RetroChat is an AI-generated AI frontend for legacy iOS (6-9 at this moment, older versions will later be supported).
 ## Supported native AI APIs
 - Google AI Studio
 - OpenRouter
