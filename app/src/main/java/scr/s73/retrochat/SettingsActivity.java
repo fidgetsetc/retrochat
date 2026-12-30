@@ -127,7 +127,7 @@ public class SettingsActivity extends Activity {
         section("API keys");
         for (int i=0;i<providers.length;i++) {
             final String p = providers[i];
-            row(p + " API keys", keySummary(p) + " · one per line", new View.OnClickListener() {
+            row(p + " API keys", keySummary(p) + " · first line tried first; reorder lines to change order", new View.OnClickListener() {
                 public void onClick(View v) {
                     editText("API keys · " + p, keys(p), true, new SaveValue() {
                         public void save(String value) {
