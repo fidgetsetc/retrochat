@@ -263,7 +263,7 @@ public class SettingsActivity extends Activity {
         input.setTextSize(15);
         input.setGravity(Gravity.TOP | Gravity.LEFT);
         input.setSingleLine(!multiline);
-        input.setInputType(multiline ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) : InputType.TYPE_CLASS_TEXT);
+        input.setInputType(multiline ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | (title.startsWith("API keys") ? InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)) : InputType.TYPE_CLASS_TEXT);
         if (multiline) input.setMinLines(4);
         new AlertDialog.Builder(this).setTitle(title).setView(input)
             .setPositiveButton("Save",new DialogInterface.OnClickListener() {
