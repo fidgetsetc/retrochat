@@ -158,7 +158,7 @@ static NSString *DeviceNote(void){
 
 @interface ColorPicker:UIViewController<UITextFieldDelegate> @end
 @implementation ColorPicker { UITextField *hex; NSMutableArray *sliders; }
--(void)viewDidLoad{ [super viewDidLoad]; self.title=@"Accent colour"; self.edgesForExtendedLayout=0; self.view.backgroundColor=BG();
+-(void)viewDidLoad{ [super viewDidLoad]; self.title=@"Accent colour"; if([self respondsToSelector:@selector(setEdgesForExtendedLayout:)]) self.edgesForExtendedLayout=0; self.view.backgroundColor=BG();
   CGFloat w=self.view.bounds.size.width, left=(w-304)/2;
   hex=[[UITextField alloc] initWithFrame:CGRectMake(left,10,304,32)]; hex.borderStyle=UITextBorderStyleRoundedRect; hex.textAlignment=NSTextAlignmentCenter;
   hex.delegate=self; hex.returnKeyType=UIReturnKeyDone; hex.autocorrectionType=UITextAutocorrectionTypeNo; [self.view addSubview:hex];
