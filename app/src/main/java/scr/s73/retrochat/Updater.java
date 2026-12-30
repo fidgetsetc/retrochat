@@ -25,14 +25,15 @@ class Updater {
         if (manual) say(a, "Checking for updates…");
         new Thread() { public void run() {
             try {
-                String base = "https://api.github.com/repos/" + REPO + "/releases";
-                JSONArray list = rolling ? new JSONArray(text(base + "?per_page=20"))
-                    : new JSONArray().put(new JSONObject(text(base + "/latest")));
+                String base = "https://api.github.com/repos/" + REPO + "/releases?per_page=100";
+                JSONArray list = new JSONArray(text(base));
                 long best = installed(a); String apk = null;
                 for (int i=0;i<list.length();i++) {
                     JSONObject r = list.getJSONObject(i);
+                    String tag = r.optString("tag_name");
+                    boolean channelMatch = rolling ? (tag.startsWith("rolling-") || r.optBoolean("prerelease")) : tag.startsWith("stable-v");
                     Matcher m = Pattern.compile("build-stamp: (\\d+)").matcher(r.optString("body"));
-                    if (r.optBoolean("draft") || !m.find() || Long.parseLong(m.group(1)) <= best) continue;
+                    if (!channelMatch || r.optBoolean("draft") || !m.find() || Long.parseLong(m.group(1)) <= best) continue;
                     JSONArray files = r.getJSONArray("assets");
                     for (int j=0;j<files.length();j++) {
                         String url = files.getJSONObject(j).optString("browser_download_url");
