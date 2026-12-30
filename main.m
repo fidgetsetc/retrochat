@@ -14,7 +14,8 @@ static NSArray *Providers(void){
   if(!saved.length) return defaults;
   NSMutableArray *ordered=[NSMutableArray array];
   for(NSString *p in [saved componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]])
-    if([defaults containsObject:Trim(p)]&&![ordered containsObject:Trim(p)]) [ordered addObject:Trim(p)];
+    NSString *name=[p stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if([defaults containsObject:name]&&![ordered containsObject:name]) [ordered addObject:name];
   for(NSString *p in defaults) if(![ordered containsObject:p]) [ordered addObject:p];
   return ordered;
 }
