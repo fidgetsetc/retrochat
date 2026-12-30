@@ -5,138 +5,261 @@ import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
 
 public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
-    private LinearLayout form;
-    private EditText endpoint, model, key, system, temperature, topP, maxTokens, frequency, presence;
-    private EditText organization, referer, appTitle, headers, connectTimeout, readTimeout;
-    private Spinner provider, theme;
-    private final String[] providers={"OpenAI","Google","OpenRouter","Groq","Mistral","Custom"};
-    private final String[] themes={"Blue","Midnight","Purple","Green","Sunset","Rose","Slate"};
+    private LinearLayout page;
+    private final String[] providers = {"Google","OpenRouter","OpenAI","Groq","Mistral","Custom"};
+    private final String[] themes = {"Blue","Midnight","Purple","Green","Sunset","Rose","Slate"};
+    private String activeProvider;
 
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs=getSharedPreferences("retrochat",MODE_PRIVATE);
-        ScrollView scroll=new ScrollView(this);
-        form=new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(18,12,18,20);
-        form.setBackgroundColor(Color.rgb(246,246,249));
-        scroll.addView(form);
-        TextView heading=new TextView(this);
-        heading.setText("RetroChat Settings");
-        heading.setTextSize(23);
-        heading.setTextColor(Color.rgb(30,30,35));
-        heading.setPadding(0,4,0,12);
-        form.addView(heading);
+        prefs = getSharedPreferences("retrochat", MODE_PRIVATE);
+        activeProvider = prefs.getString("provider", "OpenAI");
+        getWindow().setStatusBarColor(Color.rgb(0, 92, 190));
 
-        provider=spinner("API provider",providers,prefs.getString("provider","OpenAI"));
-        theme=spinner("Appearance theme",themes,prefs.getString("theme","Blue"));
-        endpoint=field("API endpoint URL","endpoint","https://api.openai.com/v1/chat/completions",17);
-        model=field("Model identifier","model","gpt-4o-mini",1);
-        key=field("API key / token","key","",129);
-        system=field("System instructions","system","",131073);
-        temperature=field("Temperature (optional)","temperature","",8193);
-        topP=field("Top P (optional)","top_p","",8193);
-        maxTokens=field("Maximum output tokens (optional)","max_tokens","",2);
-        frequency=field("Frequency penalty (optional)","frequency_penalty","",8193);
-        presence=field("Presence penalty (optional)","presence_penalty","",8193);
-        organization=field("OpenAI organization header","organization","",1);
-        referer=field("HTTP-Referer (OpenRouter)","http_referer","",17);
-        appTitle=field("X-Title (OpenRouter)","app_title","RetroChat",1);
-        headers=field("Additional HTTP headers (Name: value, one per line)","headers","",131073);
-        connectTimeout=field("Connection timeout (milliseconds)","connect_timeout","20000",2);
-        readTimeout=field("Response timeout (milliseconds)","read_timeout","60000",2);
-
-        provider.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            public void onNothingSelected(AdapterView<?> a){}
-            public void onItemSelected(AdapterView<?> a,View v,int position,long id){
-                String p=providers[position];
-                endpoint.setText(prefs.getString("endpoint_"+p,defaultEndpoint(p)));
-                model.setText(prefs.getString("model_"+p,"gpt-4o-mini"));
-                key.setText(prefs.getString("key_"+p,""));
-            }
-        });
-
-        Button save=new Button(this);
-        save.setText("Save settings");
-        save.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){ save(); }});
-        form.addView(save);
-        TextView note=new TextView(this);
-        note.setText("API keys are stored in ordinary app preferences and are not encrypted. Provider presets use the OpenAI Chat Completions request format; native provider-specific APIs are not included yet.");
-        note.setTextSize(12);
-        note.setTextColor(Color.GRAY);
-        note.setPadding(4,12,4,4);
-        form.addView(note);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(8), dp(16), dp(24));
+        page.setBackgroundColor(Color.rgb(242,243,247));
+        scroll.addView(page);
         setContentView(scroll);
+        render();
     }
 
-    private String defaultEndpoint(String p){
-        if("Google".equals(p))return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-        if("OpenRouter".equals(p))return "https://openrouter.ai/api/v1/chat/completions";
-        if("Groq".equals(p))return "https://api.groq.com/openai/v1/chat/completions";
-        if("Mistral".equals(p))return "https://api.mistral.ai/v1/chat/completions";
-        if("Custom".equals(p))return "";
+    private int dp(int value) {
+        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void section(String title) {
+        TextView label = new TextView(this);
+        label.setText(title.toUpperCase());
+        label.setTextSize(12);
+        label.setTextColor(Color.rgb(100,105,115));
+        label.setTypeface(null, 1);
+        label.setPadding(dp(4), dp(18), dp(4), dp(7));
+        page.addView(label);
+    }
+
+    private void row(String title, String detail, View.OnClickListener click) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(13), dp(10), dp(13), dp(10));
+        item.setBackgroundColor(Color.WHITE);
+        TextView name = new TextView(this);
+        name.setText(title);
+        name.setTextSize(16);
+        name.setTextColor(Color.rgb(30,32,38));
+        item.addView(name);
+        if (detail != null && detail.length() > 0) {
+            TextView sub = new TextView(this);
+            sub.setText(detail);
+            sub.setTextSize(12);
+            sub.setTextColor(Color.rgb(115,118,126));
+            sub.setPadding(0, dp(3), 0, 0);
+            item.addView(sub);
+        }
+        item.setOnClickListener(click);
+        page.addView(item, new LinearLayout.LayoutParams(-1, -2));
+        View divider = new View(this);
+        divider.setBackgroundColor(Color.rgb(224,226,231));
+        page.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+    }
+
+    private String defaultEndpoint(String p) {
+        if ("Google".equals(p)) return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+        if ("OpenRouter".equals(p)) return "https://openrouter.ai/api/v1/chat/completions";
+        if ("Groq".equals(p)) return "https://api.groq.com/openai/v1/chat/completions";
+        if ("Mistral".equals(p)) return "https://api.mistral.ai/v1/chat/completions";
+        if ("Custom".equals(p)) return "";
         return "https://api.openai.com/v1/chat/completions";
     }
 
-    private Spinner spinner(String label,String[] values,String selected){
-        caption(label);
-        Spinner s=new Spinner(this);
-        s.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_item,values));
-        ((ArrayAdapter)s.getAdapter()).setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        for(int i=0;i<values.length;i++)if(values[i].equals(selected))s.setSelection(i);
-        form.addView(s);
-        return s;
+    private String model(String p) {
+        String value = prefs.getString("model_" + p, "");
+        if (value.length() == 0 && p.equals(activeProvider)) value = prefs.getString("model", "");
+        return value.length() == 0 ? "gpt-4o-mini" : value;
     }
 
-    private void caption(String label){
-        TextView t=new TextView(this);
-        t.setText(label);
-        t.setTextColor(Color.rgb(70,70,78));
-        t.setTextSize(13);
-        t.setPadding(2,10,2,1);
-        form.addView(t);
+    private String keys(String p) {
+        String value = prefs.getString("key_" + p, "");
+        if (value.length() == 0 && p.equals(activeProvider)) value = prefs.getString("key", "");
+        return value;
     }
 
-    private EditText field(String label,String name,String fallback,int input){
-        caption(label);
-        EditText e=new EditText(this);
-        e.setSingleLine(input!=131073);
-        e.setText(prefs.getString(name,fallback));
-        e.setInputType(input);
-        e.setTextSize(15);
-        form.addView(e,new LinearLayout.LayoutParams(-1,-2));
-        return e;
+    private String keySummary(String p) {
+        String value = keys(p).trim();
+        if (value.length() == 0) return "No API keys added";
+        String[] lines = value.split("\\r?\\n");
+        int count = 0;
+        for (int i=0;i<lines.length;i++) if (lines[i].trim().length()>0) count++;
+        return count + (count == 1 ? " key configured" : " keys configured");
     }
 
-    private void save(){
-        String p=providers[provider.getSelectedItemPosition()];
-        SharedPreferences.Editor e=prefs.edit();
-        e.putString("provider",p).putString("theme",themes[theme.getSelectedItemPosition()])
-            .putString("endpoint_"+p,endpoint.getText().toString().trim())
-            .putString("model_"+p,model.getText().toString().trim())
-            .putString("key_"+p,key.getText().toString().trim())
-            .putString("endpoint",endpoint.getText().toString().trim())
-            .putString("model",model.getText().toString().trim())
-            .putString("key",key.getText().toString().trim())
-            .putString("system",system.getText().toString())
-            .putString("temperature",temperature.getText().toString().trim())
-            .putString("top_p",topP.getText().toString().trim())
-            .putString("max_tokens",maxTokens.getText().toString().trim())
-            .putString("frequency_penalty",frequency.getText().toString().trim())
-            .putString("presence_penalty",presence.getText().toString().trim())
-            .putString("organization",organization.getText().toString().trim())
-            .putString("http_referer",referer.getText().toString().trim())
-            .putString("app_title",appTitle.getText().toString().trim())
-            .putString("headers",headers.getText().toString())
-            .putString("connect_timeout",connectTimeout.getText().toString().trim())
-            .putString("read_timeout",readTimeout.getText().toString().trim());
-        e.commit();
-        Toast.makeText(this,"Settings saved",Toast.LENGTH_SHORT).show();
-        finish();
+    private void render() {
+        page.removeAllViews();
+        TextView heading = new TextView(this);
+        heading.setText("Settings");
+        heading.setTextSize(26);
+        heading.setTypeface(null, 1);
+        heading.setTextColor(Color.rgb(28,30,36));
+        heading.setPadding(dp(3), dp(5), 0, dp(8));
+        page.addView(heading);
+
+        section("General");
+        row("API provider", activeProvider, new View.OnClickListener() {
+            public void onClick(View v) { chooseProvider(); }
+        });
+        row("Theme", prefs.getString("theme","Blue"), new View.OnClickListener() {
+            public void onClick(View v) { chooseTheme(); }
+        });
+        row("Accent colour", accentSummary(), new View.OnClickListener() {
+            public void onClick(View v) { editAccent(); }
+        });
+
+        section("API keys");
+        for (int i=0;i<providers.length;i++) {
+            final String p = providers[i];
+            row(p + " API keys", keySummary(p) + " · one per line", new View.OnClickListener() {
+                public void onClick(View v) {
+                    editText("API keys · " + p, keys(p), true, new SaveValue() {
+                        public void save(String value) {
+                            prefs.edit().putString("key_" + p, value).commit();
+                            if (p.equals(activeProvider)) prefs.edit().putString("key",value).commit();
+                            render();
+                        }
+                    });
+                }
+            });
+        }
+
+        section("Models");
+        for (int i=0;i<providers.length;i++) {
+            final String p = providers[i];
+            row(p + " model", model(p), new View.OnClickListener() {
+                public void onClick(View v) {
+                    editText(p + " model", model(p), false, new SaveValue() {
+                        public void save(String value) {
+                            prefs.edit().putString("model_" + p,value).commit();
+                            if (p.equals(activeProvider)) prefs.edit().putString("model",value).commit();
+                            render();
+                        }
+                    });
+                }
+            });
+        }
+        row("Custom endpoint URL", prefs.getString("endpoint_Custom",""), new View.OnClickListener() {
+            public void onClick(View v) {
+                editText("Custom endpoint URL", prefs.getString("endpoint_Custom",""), false, new SaveValue() {
+                    public void save(String value) {
+                        prefs.edit().putString("endpoint_Custom",value.trim()).commit();
+                        if ("Custom".equals(activeProvider)) prefs.edit().putString("endpoint",value.trim()).commit();
+                        render();
+                    }
+                });
+            }
+        });
+
+        section("Personalization");
+        String instructions = prefs.getString("system","");
+        row("Custom instructions", instructions.length()==0 ? "Not set" : "Configured", new View.OnClickListener() {
+            public void onClick(View v) {
+                editText("Custom instructions", prefs.getString("system",""), true, new SaveValue() {
+                    public void save(String value) {
+                        prefs.edit().putString("system",value).commit();
+                        render();
+                    }
+                });
+            }
+        });
+
+        TextView footer = new TextView(this);
+        footer.setText("API keys are stored in ordinary app preferences and are not encrypted. Requests use the OpenAI Chat Completions format; provider-specific APIs are not implemented.");
+        footer.setTextSize(12);
+        footer.setTextColor(Color.rgb(110,113,121));
+        footer.setPadding(dp(5), dp(18), dp(5), dp(8));
+        page.addView(footer);
+    }
+
+    private String accentSummary() {
+        int value = prefs.getInt("accent_color", -1);
+        if (value == -1) return "Theme default";
+        return String.format("#%06X", value & 0xFFFFFF);
+    }
+
+    private void chooseProvider() {
+        new AlertDialog.Builder(this).setTitle("API provider")
+            .setSingleChoiceItems(providers, indexOf(providers,activeProvider), (dialog, which) -> {
+                activeProvider = providers[which];
+                prefs.edit().putString("provider",activeProvider)
+                    .putString("endpoint",prefs.getString("endpoint_"+activeProvider,defaultEndpoint(activeProvider)))
+                    .putString("model",model(activeProvider))
+                    .putString("key",keys(activeProvider)).commit();
+                dialog.dismiss();
+                render();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private int indexOf(String[] values, String target) {
+        for (int i=0;i<values.length;i++) if (values[i].equals(target)) return i;
+        return 0;
+    }
+
+    private void chooseTheme() {
+        new AlertDialog.Builder(this).setTitle("Theme")
+            .setSingleChoiceItems(themes,indexOf(themes,prefs.getString("theme","Blue")),(dialog,which)->{
+                prefs.edit().putString("theme",themes[which]).commit();
+                dialog.dismiss();
+                render();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void editAccent() {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("#007AFF");
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        int current = prefs.getInt("accent_color",-1);
+        if (current != -1) input.setText(String.format("#%06X",current & 0xFFFFFF));
+        new AlertDialog.Builder(this).setTitle("Accent colour (hex)")
+            .setView(input)
+            .setPositiveButton("Save",(dialog,which)->{
+                String value=input.getText().toString().trim().replace("#","");
+                try {
+                    int color = (int)Long.parseLong(value,16);
+                    if (value.length()!=6) throw new NumberFormatException();
+                    prefs.edit().putInt("accent_color",color).commit();
+                } catch(Exception e) {
+                    Toast.makeText(this,"Enter a six-digit hex colour.",Toast.LENGTH_SHORT).show();
+                }
+                render();
+            })
+            .setNeutralButton("Use theme default",(dialog,which)->{
+                prefs.edit().remove("accent_color").commit();
+                render();
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private interface SaveValue { void save(String value); }
+
+    private void editText(String title, String initial, boolean multiline, final SaveValue callback) {
+        final EditText input = new EditText(this);
+        input.setText(initial);
+        input.setTextSize(15);
+        input.setGravity(Gravity.TOP | Gravity.LEFT);
+        input.setSingleLine(!multiline);
+        input.setInputType(multiline ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) : InputType.TYPE_CLASS_TEXT);
+        if (multiline) input.setMinLines(4);
+        new AlertDialog.Builder(this).setTitle(title).setView(input)
+            .setPositiveButton("Save",(dialog,which)->callback.save(input.getText().toString()))
+            .setNegativeButton("Cancel",null).show();
     }
 }
