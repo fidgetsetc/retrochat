@@ -1,6 +1,11 @@
 package scr.s73.retrochat;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.os.Environment;
+import java.io.File;
+import org.json.JSONObject;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.*;
@@ -85,6 +90,58 @@ public class SettingsActivity extends Activity {
         edit("Local knowledge", "notes");
         toggle("Share device info with AI", "devInfo");
         footer("Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat by s73.scr");
+        section("");
+        link("Export settings", "", new View.OnClickListener() { public void onClick(View v) { exportMenu(); } });
+        link("Import settings", "", new View.OnClickListener() { public void onClick(View v) { importPath(); } });
+        footer("The file includes your API keys, memory and notes, but not chats. Unencrypted files can be read by other apps.");
+    }
+
+    private interface Answer { void ok(String a, String b); }
+    private void ask(String title, String initial, final int fields, final Answer answer) {
+        LinearLayout box = new LinearLayout(this); box.setOrientation(1);
+        final EditText a = new EditText(this), b = new EditText(this);
+        a.setSingleLine(true); b.setSingleLine(true); a.setText(initial);
+        if (initial.length()==0) {
+            int hidden = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+            a.setInputType(hidden); b.setInputType(hidden); a.setHint("Password"); b.setHint("Repeat password");
+        }
+        if (fields>0) box.addView(a); if (fields>1) box.addView(b);
+        new AlertDialog.Builder(this).setTitle(title).setView(box).setNegativeButton("Cancel", null)
+            .setPositiveButton("OK", new DialogInterface.OnClickListener() { public void onClick(DialogInterface d, int w) {
+                answer.ok(a.getText().toString(), b.getText().toString()); } }).show();
+    }
+    private void say(String s) { Toast.makeText(this, s, 1).show(); }
+    private File defaultFile() { return new File(Environment.getExternalStorageDirectory(), "RetroChat/retrochat-settings.json"); }
+    private void exportMenu() {
+        new AlertDialog.Builder(this).setTitle("Export settings")
+            .setItems(new String[]{"Encrypted with a password", "Unencrypted (keys readable)"}, new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int which) {
+                    if (which==1) export(null);
+                    else ask("Set a password", "", 2, new Answer() { public void ok(String a, String b) {
+                        if (a.length()==0 || !a.equals(b)) say("Passwords are empty or do not match. Nothing was exported.");
+                        else export(a);
+                    }});
+                }}).show();
+    }
+    private void export(String password) {
+        try { SettingsFile.write(ui, defaultFile(), password); say("Saved to " + defaultFile()); }
+        catch (Exception e) { say("Export failed: " + e.getMessage()); }
+    }
+    private void importPath() {
+        ask("Settings file to import", defaultFile().getPath(), 1, new Answer() { public void ok(String path, String unused) {
+            try {
+                final JSONObject j = SettingsFile.read(new File(path.trim()));
+                if (!j.optBoolean("encrypted")) confirm(j.getJSONObject("settings"));
+                else ask("File password", "", 1, new Answer() { public void ok(String a, String b) {
+                    try { confirm(SettingsFile.open(j, a)); } catch (Exception e) { say("Import failed: " + e.getMessage()); }
+                }});
+            } catch (Exception e) { say("Import failed: " + e.getMessage()); }
+        }});
+    }
+    private void confirm(final JSONObject settings) {
+        ask("Replace your settings and keys? Only import files you trust.", " ", 0, new Answer() { public void ok(String a, String b) {
+            SettingsFile.apply(ui.p, settings); show(""); say("Settings imported.");
+        }});
     }
 
     private void choice(String title, boolean checked, final String key, final Object value) {

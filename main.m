@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <sqlite3.h>
 #import <sys/sysctl.h>
+#import <CommonCrypto/CommonCrypto.h>
 #define D [NSUserDefaults standardUserDefaults]
 #define RGB(r,g,b) [UIColor colorWithRed:r/255. green:g/255. blue:b/255. alpha:1]
 #define STYLE [D integerForKey:@"style"]
@@ -192,8 +193,67 @@ static NSString *DeviceNote(void){
   NSScanner *x=[NSScanner scannerWithString:t]; BOOL ok=t.length==6&&[x scanHexInt:&v]&&x.isAtEnd; [self pick:ok?v:[D integerForKey:@"color"]]; }
 @end
 
+// Settings file shared with Android (Crypt.java): PBKDF2-SHA256, AES-256-CBC, HMAC-SHA256.
+static NSArray *FileNames(void){ return @[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"]; }
+static NSString *ToHex(NSData *d){ const unsigned char *b=d.bytes; NSMutableString *s=[NSMutableString string]; for(NSUInteger i=0;i<d.length;i++) [s appendFormat:@"%02x",b[i]]; return s; }
+static NSData *FromHex(id s){ NSMutableData *d=[NSMutableData data]; if(![s isKindOfClass:[NSString class]]) return d;
+  for(NSUInteger i=0;i+1<[s length];i+=2){ unsigned v=0; [[NSScanner scannerWithString:[s substringWithRange:NSMakeRange(i,2)]] scanHexInt:&v]; unsigned char c=v; [d appendBytes:&c length:1]; } return d; }
+static NSData *Derive(NSString *pw,NSData *salt,int rounds){ NSMutableData *k=[NSMutableData dataWithLength:64]; NSData *p=[pw dataUsingEncoding:NSUTF8StringEncoding];
+  CCKeyDerivationPBKDF(kCCPBKDF2,p.bytes,p.length,salt.bytes,salt.length,kCCPRFHmacAlgSHA256,rounds,k.mutableBytes,64); return k; }
+static NSData *Aes(CCOperation op,NSData *keys,NSData *iv,NSData *in){ NSMutableData *out=[NSMutableData dataWithLength:in.length+16]; size_t n=0;
+  if(iv.length!=16||CCCrypt(op,kCCAlgorithmAES128,kCCOptionPKCS7Padding,keys.bytes,32,iv.bytes,in.bytes,in.length,out.mutableBytes,out.length,&n)!=kCCSuccess) return nil;
+  out.length=n; return out; }
+static NSString *Tag(NSData *keys,NSData *salt,NSData *iv,NSData *data){ NSMutableData *all=[salt mutableCopy]; [all appendData:iv]; [all appendData:data];
+  NSMutableData *t=[NSMutableData dataWithLength:32]; CCHmac(kCCHmacAlgSHA256,(const char*)keys.bytes+32,32,all.bytes,all.length,t.mutableBytes); return ToHex(t); }
+static NSData *Random16(void){ NSMutableData *d=[NSMutableData dataWithLength:16]; arc4random_buf(d.mutableBytes,16); return d; }
+static BOOL ExportSettings(NSString *path,NSString *pw){
+  NSMutableDictionary *s=[NSMutableDictionary dictionary], *keys=[NSMutableDictionary dictionary], *models=[NSMutableDictionary dictionary];
+  for(NSString *p in FileNames()){ keys[p]=[D stringForKey:K(@"keys",p)]?:@""; NSString *m=[D stringForKey:K(@"model",p)]; if(m) models[p]=m; }
+  for(NSString *k in @[@"providerOrder",@"customURL",@"memory",@"system"]) s[k]=[D stringForKey:k]?:@"";
+  for(NSString *k in @[@"free",@"dark",@"memOn",@"devInfo"]) s[k]=[NSNumber numberWithBool:[D boolForKey:k]];
+  s[@"style"]=@(STYLE); s[@"color"]=@([D integerForKey:@"color"]); s[@"notes"]=Knowledge(); s[@"keys"]=keys; s[@"models"]=models;
+  NSDictionary *out=@{@"retrochat":@1,@"settings":s};
+  if(pw){ NSData *salt=Random16(), *iv=Random16(), *k=Derive(pw,salt,20000);
+    NSData *data=Aes(kCCEncrypt,k,iv,[NSJSONSerialization dataWithJSONObject:s options:0 error:nil]); if(!data) return NO;
+    out=@{@"retrochat":@1,@"encrypted":[NSNumber numberWithBool:YES],@"iterations":@20000,@"salt":ToHex(salt),@"iv":ToHex(iv),@"data":ToHex(data),@"mac":Tag(k,salt,iv,data)}; }
+  return [[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] writeToFile:path options:NSDataWritingAtomic error:nil];
+}
+static NSDictionary *ReadSettingsFile(NSString *path){ NSData *d=[NSData dataWithContentsOfFile:path]; if(!d||d.length>1000000) return nil;
+  id j=[NSJSONSerialization JSONObjectWithData:d options:0 error:nil];
+  return [j isKindOfClass:[NSDictionary class]]&&[j[@"retrochat"] isEqual:@1]?j:nil; }
+static NSDictionary *Unlock(NSDictionary *j,NSString *pw){
+  int rounds=[j[@"iterations"] isKindOfClass:[NSNumber class]]?[j[@"iterations"] intValue]:0; if(rounds<1||rounds>200000) return nil;
+  NSData *salt=FromHex(j[@"salt"]), *iv=FromHex(j[@"iv"]), *data=FromHex(j[@"data"]), *k=Derive(pw,salt,rounds);
+  if(![Tag(k,salt,iv,data) isEqual:j[@"mac"]]) return nil;
+  NSData *plain=Aes(kCCDecrypt,k,iv,data); return plain?[NSJSONSerialization JSONObjectWithData:plain options:0 error:nil]:nil; }
+static void ApplySettings(NSDictionary *s){
+  Class str=[NSString class], num=[NSNumber class], dict=[NSDictionary class];
+  for(NSString *p in FileNames()){
+    if([s[@"keys"] isKindOfClass:dict]&&[s[@"keys"][p] isKindOfClass:str]) [D setObject:s[@"keys"][p] forKey:K(@"keys",p)];
+    if([s[@"models"] isKindOfClass:dict]&&[s[@"models"][p] isKindOfClass:str]) [D setObject:s[@"models"][p] forKey:K(@"model",p)]; }
+  for(NSString *k in @[@"providerOrder",@"customURL",@"memory",@"system"]) if([s[k] isKindOfClass:str]) [D setObject:s[k] forKey:k];
+  for(NSString *k in @[@"free",@"dark",@"memOn",@"devInfo",@"style",@"color"]) if([s[k] isKindOfClass:num]) [D setInteger:[k isEqual:@"style"]?MAX(0,MIN(2,[s[k] integerValue])):[s[k] integerValue] forKey:k];
+  // An empty list must not wipe the notes already on this device.
+  if([s[@"notes"] isKindOfClass:str]&&Trim(s[@"notes"]).length){ Run(@"DELETE FROM notes",nil);
+    for(NSString *l in [s[@"notes"] componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) VALUES(?)",l); }
+  [D synchronize];
+}
+
 @interface Settings:UITableViewController<UIAlertViewDelegate> @end
-@implementation Settings { NSArray *rows; }
+@implementation Settings { NSArray *rows; NSDictionary *pending; }
+-(NSString*)filePath:(NSString*)name{ name=Trim(name); if([name hasPrefix:@"/"]) return name;
+  return [[NSHomeDirectory() stringByAppendingPathComponent:@"Documents"] stringByAppendingPathComponent:name]; }
+-(void)say:(NSString*)s{ [[[UIAlertView alloc] initWithTitle:s message:nil delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil] show]; }
+-(void)ask:(NSString*)title tag:(NSInteger)tag style:(UIAlertViewStyle)style{
+  UIAlertView *a=[[UIAlertView alloc] initWithTitle:title message:nil delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"OK",nil];
+  a.tag=tag; a.alertViewStyle=style;
+  if(tag==2){ [a textFieldAtIndex:0].secureTextEntry=YES; [a textFieldAtIndex:0].placeholder=@"Password"; [a textFieldAtIndex:1].placeholder=@"Repeat password"; }
+  if(tag==3) [a textFieldAtIndex:0].text=@"retrochat-settings.json";
+  [a show]; }
+-(void)export:(NSString*)pw{ NSString *path=[self filePath:@"retrochat-settings.json"];
+  [self say:ExportSettings(path,pw)?[@"Saved to " stringByAppendingString:path]:@"Export failed."]; }
+-(void)confirm:(NSDictionary*)s{ if(![s isKindOfClass:[NSDictionary class]]){ [self say:@"Wrong password or damaged file."]; return; }
+  pending=s; [self ask:@"Replace your settings and keys? Only import files you trust." tag:5 style:UIAlertViewStyleDefault]; }
 -(instancetype)init{ self=[super initWithStyle:UITableViewStyleGrouped]; self.title=@"Settings"; return self; }
 -(void)reload{
   NSMutableArray *keys=[NSMutableArray array], *models=[NSMutableArray array];
@@ -201,7 +261,8 @@ static NSString *DeviceNote(void){
   if(!FREE) [models addObject:@[@"Custom endpoint URL",@"edit",@"customURL"]];
   rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""] ,@[@"Provider retry order",@"edit",@"providerOrder"]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
-    @[@"Local knowledge",@"notes",@""],@[@"Share device info with AI",@"switch",@"devInfo"]]];
+    @[@"Local knowledge",@"notes",@""],@[@"Share device info with AI",@"switch",@"devInfo"]],
+    @[@[@"Export settings",@"export",@""],@[@"Import settings",@"import",@""]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
 }
 -(void)viewWillAppear:(BOOL)a{ [super viewWillAppear:a]; [self reload]; }
@@ -211,6 +272,7 @@ static NSString *DeviceNote(void){
   if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. Provider order and key-line order determine retry order. A Google key with billing turned on can still be charged.";
   if(s==1) return @"Keys are stored unencrypted on this device.";
   if(s==3) return [NSString stringWithFormat:@"Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat %@ by s73.scr",VERSION];
+  if(s==4) return @"The file includes your API keys, memory and notes, but not chats.";
   return nil; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row];
@@ -237,13 +299,26 @@ static NSString *DeviceNote(void){
   }
   [self reload]; }
 -(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{
+  if(a.tag==1){ if(i==1) [self ask:@"Set a password" tag:2 style:UIAlertViewStyleLoginAndPasswordInput]; else if(i==2) [self export:nil]; return; }
+  if(a.tag){ if(i==a.cancelButtonIndex) return;
+    if(a.tag==2){ NSString *p=[a textFieldAtIndex:0].text;
+      if(p.length&&[p isEqual:[a textFieldAtIndex:1].text]) [self export:p]; else [self say:@"Passwords are empty or do not match. Nothing was exported."]; }
+    else if(a.tag==3){ NSDictionary *j=ReadSettingsFile([self filePath:[a textFieldAtIndex:0].text]);
+      if(!j) [self say:@"Could not read a RetroChat settings file there."];
+      else if([j[@"encrypted"] boolValue]){ pending=j; [self ask:@"File password" tag:4 style:UIAlertViewStyleSecureTextInput]; }
+      else [self confirm:j[@"settings"]]; }
+    else if(a.tag==4) [self confirm:Unlock(pending,[a textFieldAtIndex:0].text)];
+    else { ApplySettings(pending); pending=nil; [self reload]; }
+    return; }
   if(i!=a.cancelButtonIndex){
     [D setObject:FreeGoogleModel() forKey:@"modelGoogle"];
     [D setObject:FreeOpenRouterModel() forKey:@"modelOpenRouter"];
     [self reload]; } }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row]; [t deselectRowAtIndexPath:i animated:YES];
-  if([r[1] isEqual:@"theme"]) [self.navigationController pushViewController:[ThemeList new] animated:YES];
+  if([r[1] isEqual:@"export"]){ UIAlertView *a=[[UIAlertView alloc] initWithTitle:@"Export settings" message:@"Unencrypted files expose your keys." delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Encrypted",@"Unencrypted",nil]; a.tag=1; [a show]; }
+  else if([r[1] isEqual:@"import"]) [self ask:@"File name in Documents, or full path" tag:3 style:UIAlertViewStylePlainTextInput];
+  else if([r[1] isEqual:@"theme"]) [self.navigationController pushViewController:[ThemeList new] animated:YES];
   else if([r[1] isEqual:@"color"]) [self.navigationController pushViewController:[ColorPicker new] animated:YES];
   else if([r[1] isEqual:@"edit"]){ Editor *e=[Editor new]; e.key=r[2]; e.title=r[0]; [self.navigationController pushViewController:e animated:YES]; }
   else if([r[1] isEqual:@"notes"]){ NotesList *v=[NotesList new]; v.title=r[0]; [self.navigationController pushViewController:v animated:YES]; }
