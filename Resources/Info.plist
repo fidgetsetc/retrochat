@@ -10,6 +10,6 @@
 <key>LSRequiresIPhoneOS</key><true/>
 <key>CFBundleDisplayName</key><string>RetroChat</string>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
-<key>MinimumOSVersion</key><string>7.0</string>
+<key>MinimumOSVersion</key><string>6.0</string>
 <key>UIDeviceFamily</key><array><integer>1</integer></array>
 </dict></plist>
