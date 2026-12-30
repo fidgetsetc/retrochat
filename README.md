@@ -9,6 +9,8 @@ RetroChat is an AI-generated AI frontend for legacy iOS (6-9 at this moment, old
 - Mistral
 - Custom endpoint
 Free mode when toggled makes it easier to get just APIs that have known free plans. It isn't required, nor really needed.
+iOS 6 is the first older-version compatibility target. The deployment target and runtime fallbacks are in place, but iOS 6 still needs a real-device or simulator test before compatibility can be considered confirmed.
+
 ## Testing
 I only have one device to test this on, my iPhone 4s, running iOS 9.3.5.
 It is completely unknown whether this will work in other versions, so I'd like for others to test this in the future, if possible.
