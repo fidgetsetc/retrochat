@@ -1,5 +1,5 @@
 # RetroChat
-RetroChat is an AI-generated AI frontend for legacy iOS (6-9 at this moment, older versions will later be supported).
+RetroChat is an AI-generated AI frontend for iOS 6+ and Android 2.0+.
 ## Supported native AI APIs
 - Google AI Studio
 - OpenRouter
@@ -10,9 +10,7 @@ RetroChat is an AI-generated AI frontend for legacy iOS (6-9 at this moment, old
 - Custom endpoint
 - Note: Free mode when toggled makes it easier to get just APIs that have known free plans. It isn't required, nor really needed.
 ## Testing
-I only have one device to test this on, my iPhone 4s, running iOS 9.3.5.
+I only have 1 legacy iOS device, and 2 Android devices.
 It is completely unknown whether this will work in other versions, so I'd like for others to test this in the future, if possible.
-### iOS 6
-iOS 6 support has been implemented in rolling/1.1, but it is unknown whether it works or not. Please test this!
-## Possible Android support
-I have an Android 4.0 tablet and an Android 12 tablet (can also virtualize 11, 9.0 , 7.1, 5.1, and 4.2), so testing is TOTALLY possible!
+## Android support
+Android is now supported, with good parity. You can even transfer settings between them, however there is still noticeable difference.
