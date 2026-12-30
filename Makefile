@@ -1,0 +1,8 @@
+TARGET := iphone:clang:9.3:7.0
+ARCHS := armv7
+include $(THEOS)/makefiles/common.mk
+APPLICATION_NAME = RetroChat
+RetroChat_FILES = main.m
+RetroChat_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
+RetroChat_FRAMEWORKS = UIKit CoreGraphics QuartzCore
+include $(THEOS_MAKE_PATH)/application.mk

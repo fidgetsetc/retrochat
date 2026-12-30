@@ -1,9 +1,17 @@
-# Overlay Toggler
-Enable and disable runtime overlays on a rooted Android 11 device.
+# RetroChat
+Multi-provider AI chat for iOS 7–9 (armv7, iPhone 4s).
 
-1. Push this folder to a new GitHub repository.
-2. Open Actions > Build APK, then download the `overlay-toggler` artifact.
-3. Unzip, install the APK and grant root when asked.
+## Build
+Push this folder to a GitHub repo (include `.github`). Open Actions > Build, then download the RetroChat artifact.
 
-Tap an overlay to apply or unapply it. If SystemUI misbehaves:
-`adb shell cmd overlay disable --user current <package>`
+## Install
+- Jailbroken: install the .deb, or the .ipa with AppSync Unified.
+- Not jailbroken: sign and sideload the .ipa with Sideloadly (free Apple ID signatures last 7 days).
+
+## Use
+Settings: paste keys (one per line). On any error the next key is tried, then the next provider.
+Tap a bubble to copy it; swipe a chat to delete it.
+To update knowledge remotely, set the URL to the raw link of Resources/knowledge.txt (public repo).
+
+## Notes
+Keys are stored unencrypted in app preferences. TLS errors on iOS 9 can mean a server's root certificate is too new for the device.

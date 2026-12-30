@@ -1,0 +1,7 @@
+Package: com.example.retrochat
+Name: RetroChat
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Retro multi-provider AI chat
+Maintainer: you
+Section: Utilities
