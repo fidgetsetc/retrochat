@@ -448,11 +448,8 @@ static NSArray *Pieces(NSString *s){
 -(void)refresh{ rows=[NSMutableArray array];
   for(NSDictionary *m in self.chat[@"messages"]){
     NSString *display=m[@"content"]?:@"";
-    NSArray *files=m[@"attachments"];
-    if(files.count){ NSMutableString *label=[NSMutableString stringWithString:display];
-      for(NSDictionary *f in files) [label appendFormat:@"%@Attachment: %@",label.length?@"\n":@"",f[@"name"]?:@"file"];
-      display=label; }
-    for(NSString *piece in Pieces(display)) [rows addObject:@[m,piece]];
+    NSArray *pieces=Pieces(display);
+    for(NSUInteger n=0;n<pieces.count;n++) [rows addObject:@[m,pieces[n],@(n==pieces.count-1)]];
   }
   [table reloadData]; [self status];
   if(rows.count) [table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:rows.count-1 inSection:0] atScrollPosition:UITableViewScrollPositionBottom animated:NO]; }
@@ -463,18 +460,54 @@ static NSArray *Pieces(NSString *s){
     return [s boundingRectWithSize:CGSizeMake(230,CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin attributes:@{NSFontAttributeName:font} context:nil].size;
   return [s sizeWithFont:font constrainedToSize:CGSizeMake(230,CGFLOAT_MAX) lineBreakMode:NSLineBreakByWordWrapping];
   }
--(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{ return ceil([self sizeFor:rows[i.row][1]].height)+28; }
+-(CGFloat)tableView:(UITableView*)t heightForRowAtIndexPath:(NSIndexPath*)i{
+  NSArray *row=rows[i.row]; CGFloat h=ceil([self sizeFor:row[1]].height)+28;
+  if([row[2] boolValue]&&[row[0][@"attachments"] count]) h+=76;
+  return h;
+}
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
-  NSDictionary *m=rows[i.row][0]; NSString *text=rows[i.row][1]; BOOL me=[m[@"role"] isEqual:@"user"]; CGSize z=[self sizeFor:text];
+  NSArray *row=rows[i.row]; NSDictionary *m=row[0]; NSString *text=row[1]; BOOL showFiles=[row[2] boolValue]&&[m[@"attachments"] count];
+  BOOL me=[m[@"role"] isEqual:@"user"]; CGSize z=[self sizeFor:text]; CGFloat textH=ceil(z.height);
   UITableViewCell *c=[UITableViewCell new]; c.backgroundColor=[UIColor clearColor]; c.selectionStyle=0;
   CGFloat w=ceil(z.width)+24, x=me?t.bounds.size.width-w-8:8, rad=STYLE==2?2:16;
-  UIView *b=[[UIView alloc] initWithFrame:CGRectMake(x,4,w,ceil(z.height)+20)]; UIColor *col=me?Accent():Card();
+  CGFloat bubbleH=textH+20+(showFiles?76:0);
+  UIView *b=[[UIView alloc] initWithFrame:CGRectMake(x,4,w,bubbleH)]; UIColor *col=me?Accent():Card();
   b.backgroundColor=col; b.layer.cornerRadius=rad;
   if(STYLE==0){ UIImageView *g=[[UIImageView alloc] initWithImage:[Gloss(col,b.frame.size.height,16) resizableImageWithCapInsets:UIEdgeInsetsMake(0,16,0,16)]]; g.frame=b.bounds; b.backgroundColor=nil; [b addSubview:g]; }
   if(STYLE!=1){ b.layer.shadowOpacity=.3; b.layer.shadowRadius=1; b.layer.shadowOffset=CGSizeMake(0,1); }
   else if(!me&&!DARK) b.backgroundColor=RGB(229,229,234);
-  UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),ceil(z.height))]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=text; l.textColor=me?On():Text();
-  [b addSubview:l]; [c.contentView addSubview:b]; return c;
+  UILabel *l=[[UILabel alloc] initWithFrame:CGRectMake(12,10,ceil(z.width),textH)]; l.numberOfLines=0; l.font=[UIFont systemFontOfSize:15]; l.text=text; l.textColor=me?On():Text();
+  [b addSubview:l];
+  if(showFiles){
+    UIScrollView *strip=[[UIScrollView alloc] initWithFrame:CGRectMake(8,textH+16,w-16,68)]; strip.showsHorizontalScrollIndicator=NO;
+    CGFloat fx=0;
+    for(NSDictionary *file in m[@"attachments"]){
+      NSString *path=file[@"path"], *name=file[@"name"]?:@"File";
+      UIView *tile=[[UIView alloc] initWithFrame:CGRectMake(fx,0,62,66)]; tile.backgroundColor=me?[UIColor colorWithWhite:0 alpha:.13]:BG(); tile.layer.cornerRadius=6;
+      UIImageView *thumb=[[UIImageView alloc] initWithFrame:CGRectMake(8,2,46,43)]; thumb.contentMode=UIViewContentModeScaleAspectFit;
+      UIImage *image=IsImageFile(path)?[UIImage imageWithContentsOfFile:path]:nil;
+      if(!image&&IsPDFFile(path)){
+        CGPDFDocumentRef doc=CGPDFDocumentCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path]);
+        if(doc){ CGPDFPageRef page=CGPDFDocumentGetPage(doc,1); if(page){
+          CGRect box=CGPDFPageGetBoxRect(page,kCGPDFMediaBox); CGFloat longest=MAX(box.size.width,box.size.height);
+          if(longest>0){ CGFloat scale=MIN(1.0,180/longest); CGSize size=CGSizeMake(MAX(1,box.size.width*scale),MAX(1,box.size.height*scale));
+            UIGraphicsBeginImageContext(size); CGContextRef ctx=UIGraphicsGetCurrentContext();
+            CGContextSetRGBFillColor(ctx,1,1,1,1); CGContextFillRect(ctx,CGRectMake(0,0,size.width,size.height));
+            CGContextTranslateCTM(ctx,0,size.height); CGContextScaleCTM(ctx,scale,-scale); CGContextDrawPDFPage(ctx,page);
+            image=UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
+        } CGPDFDocumentRelease(doc); }
+      }
+      if(image) thumb.image=image;
+      else { UILabel *glyph=[[UILabel alloc] initWithFrame:thumb.bounds]; glyph.text=IsPDFFile(path)?@"PDF":(IsTextFile(path)?@"TXT":@"FILE");
+        glyph.textAlignment=NSTextAlignmentCenter; glyph.font=[UIFont boldSystemFontOfSize:13]; glyph.textColor=me?On():Accent(); [thumb addSubview:glyph]; }
+      [tile addSubview:thumb];
+      UILabel *nameLabel=[[UILabel alloc] initWithFrame:CGRectMake(1,47,60,17)]; nameLabel.text=name; nameLabel.font=[UIFont systemFontOfSize:8];
+      nameLabel.textAlignment=NSTextAlignmentCenter; nameLabel.textColor=me?On():Text(); nameLabel.lineBreakMode=NSLineBreakByTruncatingMiddle;
+      [tile addSubview:nameLabel]; [strip addSubview:tile]; fx+=66;
+    }
+    strip.contentSize=CGSizeMake(fx,68); [b addSubview:strip];
+  }
+  [c.contentView addSubview:b]; return c;
 }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [UIPasteboard generalPasteboard].string=rows[i.row][0][@"content"];
   self.title=@"Copied"; [self performSelector:@selector(status) withObject:nil afterDelay:1]; }
