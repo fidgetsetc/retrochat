@@ -90,6 +90,10 @@ public class SettingsActivity extends Activity {
         edit("Local knowledge", "notes");
         toggle("Share device info with AI", "devInfo");
         footer("Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat by s73.scr");
+        section("Updates");
+        toggle("Rolling updates", "rolling");
+        link("Check for updates", "", new View.OnClickListener() { public void onClick(View v) { Updater.check(SettingsActivity.this, true); } });
+        footer("Off checks stable releases only. On also includes rolling pre-releases.");
         section("");
         link("Export settings", "", new View.OnClickListener() { public void onClick(View v) { exportMenu(); } });
         link("Import settings", "", new View.OnClickListener() { public void onClick(View v) { importPath(); } });

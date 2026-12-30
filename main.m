@@ -239,6 +239,45 @@ static void ApplySettings(NSDictionary *s){
   [D synchronize];
 }
 
+// Update check. The .deb install is handed to a file manager; nothing here runs as root.
+#define REPO @"https://github.com/fidgetsetc/retrochat/"
+@interface Updater:NSObject<UIAlertViewDelegate>
+@end
+@implementation Updater { UIViewController *host; NSURL *link; UIDocumentInteractionController *doc; }
++(Updater*)shared{ static Updater *u; if(!u) u=[Updater new]; return u; }
+-(void)say:(NSString*)s{ [[[UIAlertView alloc] initWithTitle:s message:nil delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil] show]; }
+-(void)fetch:(NSURL*)url then:(void(^)(NSData*,NSInteger))done{
+  NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url]; [r setValue:@"RetroChat" forHTTPHeaderField:@"User-Agent"];
+  [NSURLConnection sendAsynchronousRequest:r queue:[NSOperationQueue mainQueue] completionHandler:^(NSURLResponse *res,NSData *d,NSError *e){
+    done(d,[res isKindOfClass:[NSHTTPURLResponse class]]?[(NSHTTPURLResponse*)res statusCode]:0); }]; }
+-(void)check:(UIViewController*)from manual:(BOOL)manual{
+  host=from; BOOL rolling=[D boolForKey:@"rolling"], deb=[[NSBundle mainBundle].bundlePath hasPrefix:@"/Applications/"];
+  NSString *api=[@"https://api.github.com/repos/fidgetsetc/retrochat/releases" stringByAppendingString:rolling?@"?per_page=20":@"/latest"];
+  [self fetch:[NSURL URLWithString:api] then:^(NSData *d,NSInteger code){
+    id j=code==200&&d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;
+    if([j isKindOfClass:[NSDictionary class]]) j=@[j];
+    if(![j isKindOfClass:[NSArray class]]){ if(manual) [self say:@"Could not check for updates."]; return; }
+    long long best=BUILD_STAMP; NSString *found=nil;
+    for(NSDictionary *r in j){
+      NSString *body=[r[@"body"] isKindOfClass:[NSString class]]?r[@"body"]:@"";
+      NSRange at=[body rangeOfString:@"build-stamp: "]; if(at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
+      long long stamp=[[body substringFromIndex:NSMaxRange(at)] longLongValue]; if(stamp<=best) continue;
+      for(NSDictionary *f in r[@"assets"]){ NSString *u=f[@"browser_download_url"];
+        if([u hasPrefix:REPO]&&[u hasSuffix:deb?@".deb":@".ipa"]){ found=u; best=stamp; } } }
+    if(!found){ if(manual) [self say:@"No newer version found."]; return; }
+    link=[NSURL URLWithString:found];
+    [[[UIAlertView alloc] initWithTitle:@"Update available" message:deb?@"Download it, then open it in Filza or iFile to install.":@"Download it in Safari, then install it the way you installed this app."
+      delegate:self cancelButtonTitle:@"Later" otherButtonTitles:@"Download",nil] show]; }]; }
+-(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{
+  if(i==a.cancelButtonIndex) return;
+  if(![link.pathExtension isEqual:@"deb"]){ [[UIApplication sharedApplication] openURL:link]; return; }
+  [self fetch:link then:^(NSData *d,NSInteger code){
+    NSString *path=DataPath(@"update.deb");
+    if(code!=200||![d writeToFile:path atomically:YES]){ [self say:@"Download failed."]; return; }
+    doc=[UIDocumentInteractionController interactionControllerWithURL:[NSURL fileURLWithPath:path]];
+    if(![doc presentOpenInMenuFromRect:host.view.bounds inView:host.view animated:YES]) [self say:[@"No app offered to open it. Install it from " stringByAppendingString:path]]; }]; }
+@end
+
 @interface Settings:UITableViewController<UIAlertViewDelegate> @end
 @implementation Settings { NSArray *rows; NSDictionary *pending; }
 -(NSString*)filePath:(NSString*)name{ name=Trim(name); if([name hasPrefix:@"/"]) return name;
@@ -262,6 +301,7 @@ static void ApplySettings(NSDictionary *s){
   rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""] ,@[@"Provider retry order",@"edit",@"providerOrder"]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
     @[@"Local knowledge",@"notes",@""],@[@"Share device info with AI",@"switch",@"devInfo"]],
+    @[@[@"Rolling updates",@"switch",@"rolling"],@[@"Check for updates",@"update",@""]],
     @[@[@"Export settings",@"export",@""],@[@"Import settings",@"import",@""]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
 }
@@ -272,7 +312,8 @@ static void ApplySettings(NSDictionary *s){
   if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. Provider order and key-line order determine retry order. A Google key with billing turned on can still be charged.";
   if(s==1) return @"Keys are stored unencrypted on this device.";
   if(s==3) return [NSString stringWithFormat:@"Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat %@ by s73.scr",VERSION];
-  if(s==4) return @"The file includes your API keys, memory and notes, but not chats.";
+  if(s==4) return @"Off checks stable releases only. On also includes rolling pre-releases.";
+  if(s==5) return @"The file includes your API keys, memory and notes, but not chats.";
   return nil; }
 -(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row];
@@ -316,7 +357,8 @@ static void ApplySettings(NSDictionary *s){
     [self reload]; } }
 -(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{
   NSArray *r=rows[i.section][i.row]; [t deselectRowAtIndexPath:i animated:YES];
-  if([r[1] isEqual:@"export"]){ UIAlertView *a=[[UIAlertView alloc] initWithTitle:@"Export settings" message:@"Unencrypted files expose your keys." delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Encrypted",@"Unencrypted",nil]; a.tag=1; [a show]; }
+  if([r[1] isEqual:@"update"]) [[Updater shared] check:self manual:YES];
+  else if([r[1] isEqual:@"export"]){ UIAlertView *a=[[UIAlertView alloc] initWithTitle:@"Export settings" message:@"Unencrypted files expose your keys." delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Encrypted",@"Unencrypted",nil]; a.tag=1; [a show]; }
   else if([r[1] isEqual:@"import"]) [self ask:@"File name in Documents, or full path" tag:3 style:UIAlertViewStylePlainTextInput];
   else if([r[1] isEqual:@"theme"]) [self.navigationController pushViewController:[ThemeList new] animated:YES];
   else if([r[1] isEqual:@"color"]) [self.navigationController pushViewController:[ColorPicker new] animated:YES];
@@ -758,6 +800,7 @@ static NSArray *Pieces(NSString *s){
   if(!Chats.count){ hint=[[UILabel alloc] initWithFrame:CGRectMake(0,0,self.view.bounds.size.width,120)]; hint.numberOfLines=0; hint.textAlignment=NSTextAlignmentCenter;
     hint.font=[UIFont systemFontOfSize:14]; hint.textColor=[UIColor grayColor]; hint.text=@"No chats yet.\nAdd an API key in Settings,\nthen tap the compose button."; }
   self.tableView.tableFooterView=hint?:[UIView new]; }
+-(void)viewDidAppear:(BOOL)a{ [super viewDidAppear:a]; static BOOL checked; if(!checked&&BUILD_STAMP>0){ checked=YES; [[Updater shared] check:self manual:NO]; } }
 -(void)settings{ [self.navigationController pushViewController:[Settings new] animated:YES]; }
 -(void)open:(NSMutableDictionary*)d{ Chat *c=[Chat new]; c.chat=d; [self.navigationController pushViewController:c animated:YES]; }
 -(void)compose{ NSMutableDictionary *d=[@{@"title":@"New chat",@"messages":[NSMutableArray array]} mutableCopy]; [self open:d]; }

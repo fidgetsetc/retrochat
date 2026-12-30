@@ -8,8 +8,19 @@ permissions:
   contents: write
 concurrency: build-${{ github.ref }}
 jobs:
-  android:
+  stamp:
     runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.s.outputs.value }}
+    steps:
+      - id: s
+        run: echo "value=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: stamp
+    runs-on: ubuntu-latest
+    env:
+      BUILD_STAMP: ${{ needs.stamp.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -52,10 +63,11 @@ jobs:
           path: retrochat-android.apk
 
   ipa:
-    needs: android
+    needs: [stamp, android]
     runs-on: ubuntu-22.04
     env:
       THEOS: /home/runner/theos
+      BUILD_STAMP: ${{ needs.stamp.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - name: Install Theos, iOS toolchain, and iOS 9.3 SDK
@@ -90,9 +102,10 @@ jobs:
         run: |
           timestamp="$(date -u +%Y%m%d-%H%M%S)"
           tag="rolling-$timestamp"
-          gh release create "$tag" packages/* android-release/*.apk --prerelease --target "$GITHUB_SHA" --title "Rolling build $timestamp UTC" --notes "Built from $GITHUB_SHA at $timestamp UTC"
+          gh release create "$tag" packages/* android-release/*.apk --prerelease --target "$GITHUB_SHA" --title "Rolling build $timestamp UTC" --notes "Built from $GITHUB_SHA at $timestamp UTC. build-stamp: $BUILD_STAMP"
       - name: Publish release
         if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/* android-release/*.apk --title "RetroChat ${GITHUB_REF_NAME#v}" --generate-notes
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/* android-release/*.apk --title "RetroChat ${GITHUB_REF_NAME#v}" --notes "build-stamp: $BUILD_STAMP" --generate-notes

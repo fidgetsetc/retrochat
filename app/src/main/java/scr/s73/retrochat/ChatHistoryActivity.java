@@ -25,6 +25,7 @@ public class ChatHistoryActivity extends Activity {
         list.setPadding(12,12,12,12);
         scroll.addView(list);
         setContentView(scroll);
+        if(state==null && Updater.installed(this)>0) Updater.check(this,false);
     }
 
     protected void onResume(){ super.onResume(); if(prefs!=null) buildHome(); }
