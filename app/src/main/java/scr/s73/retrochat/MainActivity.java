@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.content.Context;
+import android.content.Intent;
 import android.widget.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,6 +26,8 @@ public class MainActivity extends Activity {
     private Button sendButton;
     private SharedPreferences prefs;
     private JSONArray history = new JSONArray();
+    private String currentTitle = "New chat";
+    private static final int REQUEST_CHATS = 41;
     private final Handler handler = new Handler();
     private boolean busy = false;
 
@@ -53,12 +56,12 @@ public class MainActivity extends Activity {
     private void buildUI() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(242, 243, 247));
+        root.setBackgroundColor(themeBackground());
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(12, 5, 8, 5);
-        bar.setBackgroundColor(Color.rgb(0, 122, 255));
+        bar.setBackgroundColor(themeAccent());
         TextView title = new TextView(this);
         title.setText("RetroChat");
         title.setTextColor(Color.WHITE);
@@ -74,7 +77,7 @@ public class MainActivity extends Activity {
         Button settings = new Button(this);
         settings.setText("Settings");
         settings.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { showSettings(); }
+            public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
         });
         bar.addView(settings);
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -89,7 +92,7 @@ public class MainActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setPadding(7, 6, 7, 6);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
-        bottom.setBackgroundColor(Color.WHITE);
+        bottom.setBackgroundColor(themeSurface());
         Button plus = new Button(this);
         plus.setText("+");
         plus.setOnClickListener(new View.OnClickListener() {
