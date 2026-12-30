@@ -292,5 +292,14 @@ public class MainActivity extends Activity {
     private void setHeader(HttpURLConnection c,String key,String value) {
         if(value.length()>0)c.setRequestProperty(key,value);
     }
+    protected void onResume(){
+        super.onResume();
+        if(root!=null){
+            root.setBackgroundColor(background());
+            if(root.getChildCount()>0) root.getChildAt(0).setBackgroundColor(accent());
+            if(root.getChildCount()>2) root.getChildAt(2).setBackgroundColor(surface());
+            if(conversation!=null && history.length()>0) renderHistory();
+        }
+    }
     protected void onPause(){ super.onPause(); saveChat(); }
 }
