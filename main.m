@@ -8,7 +8,16 @@
 #define FREE [D boolForKey:@"free"]
 #define VERSION @"1.1"
 
-static NSArray *Providers(void){ return FREE?@[@"Google",@"OpenRouter"]:@[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"]; }
+static NSArray *Providers(void){
+  NSArray *defaults=FREE?@[@"Google",@"OpenRouter"]:@[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"];
+  NSString *saved=[D stringForKey:@"providerOrder"];
+  if(!saved.length) return defaults;
+  NSMutableArray *ordered=[NSMutableArray array];
+  for(NSString *p in [saved componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]])
+    if([defaults containsObject:Trim(p)]&&![ordered containsObject:Trim(p)]) [ordered addObject:Trim(p)];
+  for(NSString *p in defaults) if(![ordered containsObject:p]) [ordered addObject:p];
+  return ordered;
+}
 static NSString *URLFor(NSString *p){
   if([p isEqual:@"Custom"]) return [D stringForKey:@"customURL"]?:@"";
   return @{@"Google":@"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -131,7 +140,9 @@ static NSString *DeviceNote(void){
   tv=[[UITextView alloc] initWithFrame:self.view.bounds]; tv.autoresizingMask=18; tv.font=[UIFont systemFontOfSize:15];
   tv.backgroundColor=Card(); tv.textColor=Text(); tv.autocorrectionType=UITextAutocorrectionTypeNo; tv.autocapitalizationType=0;
   if([self.key isEqual:@"customURL"]) tv.keyboardType=UIKeyboardTypeURL;
-  tv.text=[D stringForKey:self.key]; [self.view addSubview:tv];
+  tv.text=[D stringForKey:self.key];
+  if([self.key isEqual:@"providerOrder"]&&!tv.text.length) tv.text=@"Google\nOpenRouter\nOpenAI\nAnthropic\nGroq\nMistral\nCustom";
+  [self.view addSubview:tv];
   NSNotificationCenter *c=[NSNotificationCenter defaultCenter];
   [c addObserver:self selector:@selector(keyboard:) name:UIKeyboardWillChangeFrameNotification object:nil];
   [c addObserver:self selector:@selector(store) name:UIApplicationDidEnterBackgroundNotification object:nil]; }
@@ -184,9 +195,9 @@ static NSString *DeviceNote(void){
 -(instancetype)init{ self=[super initWithStyle:UITableViewStyleGrouped]; self.title=@"Settings"; return self; }
 -(void)reload{
   NSMutableArray *keys=[NSMutableArray array], *models=[NSMutableArray array];
-  for(NSString *p in Providers()){ [keys addObject:@[K(p,@" API keys (one per line)"),@"edit",K(@"keys",p)]]; if(!FREE) [models addObject:@[K(p,@" model"),@"edit",K(@"model",p)]]; }
+  for(NSString *p in Providers()){ [keys addObject:@[K(p,@" API keys (one per line; top tried first)"),@"edit",K(@"keys",p)]]; if(!FREE) [models addObject:@[K(p,@" model"),@"edit",K(@"model",p)]]; }
   if(!FREE) [models addObject:@[@"Custom endpoint URL",@"edit",@"customURL"]];
-  rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""]],
+  rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""] ,@[@"Provider retry order",@"edit",@"providerOrder"]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
     @[@"Local knowledge",@"notes",@""],@[@"Share device info with AI",@"switch",@"devInfo"]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
@@ -195,7 +206,7 @@ static NSString *DeviceNote(void){
 -(NSInteger)numberOfSectionsInTableView:(UITableView*)t{ return rows.count; }
 -(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return [rows[s] count]; }
 -(NSString*)tableView:(UITableView*)t titleForFooterInSection:(NSInteger)s{
-  if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. A Google key with billing turned on can still be charged.";
+  if(s==0) return @"Free mode uses only Google and OpenRouter with preset models. Provider order and key-line order determine retry order. A Google key with billing turned on can still be charged.";
   if(s==1) return @"Keys are stored unencrypted on this device.";
   if(s==3) return [NSString stringWithFormat:@"Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat %@ by s73.scr",VERSION];
   return nil; }
