@@ -16,10 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Theos and iOS 9.3 SDK
         run: |
-          bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang git perl make python3
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/sdks"
           git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks /tmp/sdks
           git -C /tmp/sdks sparse-checkout set iPhoneOS9.3.sdk
-          cp -r /tmp/sdks/iPhoneOS9.3.sdk $THEOS/sdks/
+          cp -r /tmp/sdks/iPhoneOS9.3.sdk "$THEOS/sdks/"
       - run: make package FINALPACKAGE=1 PACKAGE_FORMAT=ipa
       - run: make package FINALPACKAGE=1
       - uses: actions/upload-artifact@v4
