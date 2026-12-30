@@ -32,7 +32,26 @@ public class MainActivity extends Activity {
     private String pref(String k, String d) { return prefs.getString(k, d); }
     private String provider() { return pref("provider", "OpenAI"); }
     private String pvalue(String key, String fallback) { return pref(key + "_" + provider(), fallback); }
+    private String firstApiKey() {
+        String raw = pvalue("key", "");
+        String[] values = raw.split("\\r?\\n");
+        for (int i=0;i<values.length;i++) if (values[i].trim().length()>0) return values[i].trim();
+        return "";
+    }
+    private String nextApiKey() {
+        String[] values = pvalue("key", "").split("\\r?\\n");
+        java.util.ArrayList<String> valid = new java.util.ArrayList<String>();
+        for (int i=0;i<values.length;i++) if (values[i].trim().length()>0) valid.add(values[i].trim());
+        if (valid.size()==0) return "";
+        String indexKey = "key_index_" + provider();
+        int index = prefs.getInt(indexKey,0);
+        String selected = valid.get(index % valid.size());
+        prefs.edit().putInt(indexKey,(index+1)%valid.size()).commit();
+        return selected;
+    }
     private int accent() {
+        int custom = prefs.getInt("accent_color",-1);
+        if (custom != -1) return custom;
         String t = pref("theme", "Blue");
         if ("Purple".equals(t)) return Color.rgb(126, 87, 194);
         if ("Green".equals(t)) return Color.rgb(46, 125, 50);
@@ -195,7 +214,7 @@ public class MainActivity extends Activity {
         if(busy) return;
         final String prompt=composer.getText().toString().trim();
         if(prompt.length()==0) return;
-        if(pvalue("key","").length()==0) {
+        if(firstApiKey().length()==0) {
             startActivity(new Intent(this,SettingsActivity.class));
             Toast.makeText(this,"Add an API key in Settings first.",Toast.LENGTH_LONG).show();
             return;
@@ -254,7 +273,7 @@ public class MainActivity extends Activity {
             c.setReadTimeout(numberPref("read_timeout",60000));
             c.setDoOutput(true);
             c.setRequestProperty("Content-Type","application/json; charset=utf-8");
-            c.setRequestProperty("Authorization","Bearer "+pvalue("key",""));
+            c.setRequestProperty("Authorization","Bearer "+nextApiKey());
             setHeader(c,"OpenAI-Organization",pref("organization",""));
             setHeader(c,"HTTP-Referer",pref("http_referer",""));
             setHeader(c,"X-Title",pref("app_title",""));
