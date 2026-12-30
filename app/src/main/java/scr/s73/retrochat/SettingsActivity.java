@@ -1,276 +1,128 @@
 package scr.s73.retrochat;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.content.DialogInterface;
-import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.text.InputType;
-import android.view.Gravity;
-import android.view.View;
+import android.view.*;
 import android.widget.*;
 
+/** Mirrors the iOS Settings table and its pushed subpages. */
 public class SettingsActivity extends Activity {
-    private SharedPreferences prefs;
-    private LinearLayout page;
-    private final String[] providers = {"Google","OpenRouter","OpenAI","Groq","Mistral","Custom"};
-    private final String[] themes = {"Blue","Midnight","Purple","Green","Sunset","Rose","Slate"};
-    private String activeProvider;
+    private Ui ui;
+    private LinearLayout page, group;
+    private String screen = "", editKey, editTitle;
+    private EditText editor;
 
-    public void onCreate(Bundle state) {
-        super.onCreate(state);
-        prefs = getSharedPreferences("retrochat", MODE_PRIVATE);
-        activeProvider = prefs.getString("provider", "OpenAI");
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(16), dp(8), dp(16), dp(24));
-        page.setBackgroundColor(Color.rgb(242,243,247));
-        scroll.addView(page);
-        setContentView(scroll);
-        render();
+    public void onCreate(Bundle s) { super.onCreate(s); ui = new Ui(this); show(""); }
+
+    private View.OnClickListener go(final String to) {
+        return new View.OnClickListener() { public void onClick(View v) { show(to); } };
     }
-
-    private int dp(int value) {
-        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    private void section(String title) {
-        TextView label = new TextView(this);
-        label.setText(title.toUpperCase());
-        label.setTextSize(12);
-        label.setTextColor(Color.rgb(100,105,115));
-        label.setTypeface(null, 1);
-        label.setPadding(dp(4), dp(18), dp(4), dp(7));
-        page.addView(label);
-    }
-
-    private void row(String title, String detail, View.OnClickListener click) {
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(dp(13), dp(10), dp(13), dp(10));
-        item.setBackgroundColor(Color.WHITE);
-        TextView name = new TextView(this);
-        name.setText(title);
-        name.setTextSize(16);
-        name.setTextColor(Color.rgb(30,32,38));
-        item.addView(name);
-        if (detail != null && detail.length() > 0) {
-            TextView sub = new TextView(this);
-            sub.setText(detail);
-            sub.setTextSize(12);
-            sub.setTextColor(Color.rgb(115,118,126));
-            sub.setPadding(0, dp(3), 0, 0);
-            item.addView(sub);
+    private void show(String to) {
+        screen = to;
+        LinearLayout root = new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(ui.bg());
+        String title = to.equals("theme") ? "Theme" : to.equals("color") ? "Accent colour" : to.equals("edit") ? editTitle : "Settings";
+        root.addView(ui.bar(title, "‹ Back", new View.OnClickListener() { public void onClick(View v) { onBackPressed(); } }, "", null));
+        if (to.equals("edit")) {
+            editor = new EditText(this); editor.setGravity(Gravity.TOP); editor.setTextSize(15);
+            editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            String value = ui.p.getString(editKey, "");
+            if (editKey.equals("provider_order") && value.length()==0) value = "Google\nOpenRouter\nOpenAI\nAnthropic\nGroq\nMistral\nCustom";
+            editor.setText(value);
+            root.addView(editor, new LinearLayout.LayoutParams(-1, 0, 1));
+        } else {
+            ScrollView scroll = new ScrollView(this); page = new LinearLayout(this); page.setOrientation(1);
+            page.setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(20));
+            scroll.addView(page); root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            if (to.equals("theme")) themes(); else if (to.equals("color")) colors(); else main();
         }
-        item.setOnClickListener(click);
-        page.addView(item, new LinearLayout.LayoutParams(-1, -2));
-        View divider = new View(this);
-        divider.setBackgroundColor(Color.rgb(224,226,231));
-        page.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        setContentView(root);
     }
 
-    private String defaultEndpoint(String p) {
-        if ("Google".equals(p)) return "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-        if ("OpenRouter".equals(p)) return "https://openrouter.ai/api/v1/chat/completions";
-        if ("Groq".equals(p)) return "https://api.groq.com/openai/v1/chat/completions";
-        if ("Mistral".equals(p)) return "https://api.mistral.ai/v1/chat/completions";
-        if ("Custom".equals(p)) return "";
-        return "https://api.openai.com/v1/chat/completions";
+    private void section(String header) {
+        if (header.length()>0) { TextView h = ui.label(header, 15, 0xFF6D6D78); h.setPadding(ui.dp(8), ui.dp(14), 0, 0); page.addView(h); }
+        group = new LinearLayout(this); group.setOrientation(1); group.setBackgroundDrawable(ui.box(ui.card(), ui.style()==0 ? 10 : 2, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = ui.dp(10);
+        page.addView(group, lp);
+    }
+    private void footer(String s) { TextView f = ui.label(s, 12, 0xFF6D6D78); f.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), 0); page.addView(f); }
+    private LinearLayout row(String title, View accessory, View.OnClickListener l) {
+        if (group.getChildCount()>0) { View line = new View(this); line.setBackgroundColor(0x40808080); group.addView(line, new LinearLayout.LayoutParams(-1, 1)); }
+        LinearLayout r = new LinearLayout(this); r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(ui.dp(46));
+        r.setPadding(ui.dp(12), ui.dp(5), ui.dp(12), ui.dp(5));
+        r.addView(ui.label(title, 15, ui.text()), new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(accessory); r.setOnClickListener(l); group.addView(r); return r;
+    }
+    private void link(String title, String detail, View.OnClickListener l) { row(title, ui.label(detail + "  ›", 15, 0xFF8E8E93), l); }
+    private void edit(final String title, final String key) {
+        link(title, "", new View.OnClickListener() { public void onClick(View v) { editTitle = title; editKey = key; show("edit"); } });
+    }
+    private void toggle(String title, final String key) {
+        final boolean on = ui.p.getBoolean(key, false);
+        TextView t = ui.label(on ? "ON" : "OFF", 13, on ? ui.on() : 0xFF555555);
+        t.setGravity(Gravity.CENTER); t.setTypeface(null, 1); t.setMinWidth(ui.dp(68)); t.setMinHeight(ui.dp(28));
+        t.setBackgroundDrawable(ui.box(on ? ui.accent() : 0xFFE5E5EA, 14, ui.style()==0));
+        row(title, t, new View.OnClickListener() { public void onClick(View v) { ui.p.edit().putBoolean(key, !on).commit(); show(""); } });
     }
 
-    private String model(String p) {
-        String value = prefs.getString("model_" + p, "");
-        if (value.length() == 0 && p.equals(activeProvider)) value = prefs.getString("model", "");
-        return value.length() == 0 ? "gpt-4o-mini" : value;
+    private void main() {
+        boolean free = ui.p.getBoolean("free", false);
+        String[] providers = Providers.order(ui.p);
+        section("");
+        toggle("Free mode", "free");
+        link("Theme", new String[]{"iOS 6","iOS 7+","Material"}[ui.style()] + (ui.dark() ? ", Dark" : ", Light"), go("theme"));
+        TextView dot = ui.label("●  ›", 17, ui.accent()); row("Accent colour", dot, go("color"));
+        edit("Provider retry order", "provider_order");
+        footer("Free mode uses only Google and OpenRouter with preset models. Provider order and key-line order determine retry order. A Google key with billing turned on can still be charged.");
+        section("");
+        for (String p : providers) edit(p + " API keys (one per line; top tried first)", "key_" + p);
+        footer("Keys are stored unencrypted on this device.");
+        if (!free) { section(""); for (String p : providers) edit(p + " model", "model_" + p); edit("Custom endpoint URL", "endpoint_Custom"); }
+        section("");
+        toggle("Remember things about me", "memOn");
+        edit("View / edit memory", "memory");
+        edit("Custom instructions", "system");
+        edit("Local knowledge", "notes");
+        toggle("Share device info with AI", "devInfo");
+        footer("Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat by s73.scr");
     }
 
-    private String keys(String p) {
-        String value = prefs.getString("key_" + p, "");
-        if (value.length() == 0 && p.equals(activeProvider)) value = prefs.getString("key", "");
-        return value;
+    private void choice(String title, boolean checked, final String key, final Object value) {
+        row(title, ui.label(checked ? "✓" : "", 18, ui.accent()), new View.OnClickListener() { public void onClick(View v) {
+            if (value instanceof Boolean) ui.p.edit().putBoolean(key, (Boolean)value).commit();
+            else ui.p.edit().putInt(key, (Integer)value).commit();
+            show("theme");
+        }});
     }
-
-    private String keySummary(String p) {
-        String value = keys(p).trim();
-        if (value.length() == 0) return "No API keys added";
-        String[] lines = value.split("\\r?\\n");
-        int count = 0;
-        for (int i=0;i<lines.length;i++) if (lines[i].trim().length()>0) count++;
-        return count + (count == 1 ? " key configured" : " keys configured");
+    private void themes() {
+        section("Design");
+        String[] names = {"iOS 6","iOS 7+","Material (beta)"};
+        for (int i=0;i<3;i++) choice(names[i], ui.style()==i, "style", i);
+        section("Appearance");
+        choice("Light", !ui.dark(), "dark", false); choice("Dark", ui.dark(), "dark", true);
     }
-
-    private void render() {
-        page.removeAllViews();
-        TextView heading = new TextView(this);
-        heading.setText("Settings");
-        heading.setTextSize(26);
-        heading.setTypeface(null, 1);
-        heading.setTextColor(Color.rgb(28,30,36));
-        heading.setPadding(dp(3), dp(5), 0, dp(8));
-        page.addView(heading);
-
-        section("General");
-        row("API provider", activeProvider, new View.OnClickListener() {
-            public void onClick(View v) { chooseProvider(); }
-        });
-        row("Theme", prefs.getString("theme","Blue"), new View.OnClickListener() {
-            public void onClick(View v) { chooseTheme(); }
-        });
-        row("Accent colour", accentSummary(), new View.OnClickListener() {
-            public void onClick(View v) { editAccent(); }
-        });
-
-        section("API keys");
-        for (int i=0;i<providers.length;i++) {
-            final String p = providers[i];
-            row(p + " API keys", keySummary(p) + " · first line tried first; reorder lines to change order", new View.OnClickListener() {
-                public void onClick(View v) {
-                    editText("API keys · " + p, keys(p), true, new SaveValue() {
-                        public void save(String value) {
-                            prefs.edit().putString("key_" + p, value).commit();
-                            if (p.equals(activeProvider)) prefs.edit().putString("key",value).commit();
-                            render();
-                        }
-                    });
-                }
-            });
+    private void colors() {
+        final EditText hex = new EditText(this); hex.setSingleLine(true); hex.setText(String.format("#%06X", ui.accent() & 0xFFFFFF)); page.addView(hex);
+        int[] colors = {0x007AFF,0x5AC8FA,0x009688,0x4CAF50,0x8BC34A,0xFFCC00,0xFF9500,0xFF5722,0xF44336,0xE91E63,0x9C27B0,0x673AB7,0x3F51B5,0x1F3A5F,0x795548,0x607D8B,0x8E8E93,0x222222};
+        LinearLayout line = null;
+        for (int i=0;i<colors.length;i++) {
+            if (i%6==0) { line = new LinearLayout(this); page.addView(line); }
+            View s = new View(this); s.setBackgroundDrawable(ui.box(0xFF000000|colors[i], 8, false));
+            final int value = colors[i];
+            s.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { pick(value); } });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.dp(44), 1); lp.setMargins(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+            line.addView(s, lp);
         }
-
-        section("Models");
-        for (int i=0;i<providers.length;i++) {
-            final String p = providers[i];
-            row(p + " model", model(p), new View.OnClickListener() {
-                public void onClick(View v) {
-                    editText(p + " model", model(p), false, new SaveValue() {
-                        public void save(String value) {
-                            prefs.edit().putString("model_" + p,value).commit();
-                            if (p.equals(activeProvider)) prefs.edit().putString("model",value).commit();
-                            render();
-                        }
-                    });
-                }
-            });
-        }
-        row("Custom endpoint URL", prefs.getString("endpoint_Custom",""), new View.OnClickListener() {
-            public void onClick(View v) {
-                editText("Custom endpoint URL", prefs.getString("endpoint_Custom",""), false, new SaveValue() {
-                    public void save(String value) {
-                        prefs.edit().putString("endpoint_Custom",value.trim()).commit();
-                        if ("Custom".equals(activeProvider)) prefs.edit().putString("endpoint",value.trim()).commit();
-                        render();
-                    }
-                });
-            }
-        });
-
-        section("Personalization");
-        String instructions = prefs.getString("system","");
-        row("Custom instructions", instructions.length()==0 ? "Not set" : "Configured", new View.OnClickListener() {
-            public void onClick(View v) {
-                editText("Custom instructions", prefs.getString("system",""), true, new SaveValue() {
-                    public void save(String value) {
-                        prefs.edit().putString("system",value).commit();
-                        render();
-                    }
-                });
-            }
-        });
-
-        TextView footer = new TextView(this);
-        footer.setText("API keys are stored in ordinary app preferences and are not encrypted. Requests use the OpenAI Chat Completions format; provider-specific APIs are not implemented.");
-        footer.setTextSize(12);
-        footer.setTextColor(Color.rgb(110,113,121));
-        footer.setPadding(dp(5), dp(18), dp(5), dp(8));
-        page.addView(footer);
+        Button use = new Button(this); use.setText("Use hex colour"); page.addView(use);
+        use.setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
+            String t = hex.getText().toString().trim().replace("#", "");
+            if (t.matches("[0-9a-fA-F]{6}")) pick(Integer.parseInt(t, 16));
+            else Toast.makeText(SettingsActivity.this, "Enter a six-digit hex colour.", 0).show();
+        }});
     }
+    private void pick(int color) { ui.p.edit().putInt("accent_color", color).commit(); show("color"); }
 
-    private String accentSummary() {
-        int value = prefs.getInt("accent_color", -1);
-        if (value == -1) return "Theme default";
-        return String.format("#%06X", value & 0xFFFFFF);
-    }
-
-    private void chooseProvider() {
-        new AlertDialog.Builder(this).setTitle("API provider")
-            .setSingleChoiceItems(providers, indexOf(providers,activeProvider), new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    activeProvider = providers[which];
-                    prefs.edit().putString("provider",activeProvider)
-                        .putString("endpoint",prefs.getString("endpoint_"+activeProvider,defaultEndpoint(activeProvider)))
-                        .putString("model",model(activeProvider))
-                        .putString("key",keys(activeProvider)).commit();
-                    dialog.dismiss();
-                    render();
-                }
-            }).setNegativeButton("Cancel",null).show();
-    }
-
-    private int indexOf(String[] values, String target) {
-        for (int i=0;i<values.length;i++) if (values[i].equals(target)) return i;
-        return 0;
-    }
-
-    private void chooseTheme() {
-        new AlertDialog.Builder(this).setTitle("Theme")
-            .setSingleChoiceItems(themes,indexOf(themes,prefs.getString("theme","Blue")),new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    prefs.edit().putString("theme",themes[which]).commit();
-                    dialog.dismiss();
-                    render();
-                }
-            }).setNegativeButton("Cancel",null).show();
-    }
-
-    private void editAccent() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint("#007AFF");
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
-        int current = prefs.getInt("accent_color",-1);
-        if (current != -1) input.setText(String.format("#%06X",current & 0xFFFFFF));
-        new AlertDialog.Builder(this).setTitle("Accent colour (hex)")
-            .setView(input)
-            .setPositiveButton("Save",new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    String value=input.getText().toString().trim().replace("#","");
-                    try {
-                        int color = (int)Long.parseLong(value,16);
-                        if (value.length()!=6) throw new NumberFormatException();
-                        prefs.edit().putInt("accent_color",color).commit();
-                    } catch(Exception e) {
-                        Toast.makeText(SettingsActivity.this,"Enter a six-digit hex colour.",Toast.LENGTH_SHORT).show();
-                    }
-                    render();
-                }
-            })
-            .setNeutralButton("Use theme default",new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    prefs.edit().remove("accent_color").commit();
-                    render();
-                }
-            }).setNegativeButton("Cancel",null).show();
-    }
-
-    private interface SaveValue { void save(String value); }
-
-    private void editText(String title, String initial, boolean multiline, final SaveValue callback) {
-        final EditText input = new EditText(this);
-        input.setText(initial);
-        input.setTextSize(15);
-        input.setGravity(Gravity.TOP | Gravity.LEFT);
-        input.setSingleLine(!multiline);
-        input.setInputType(multiline ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | (title.startsWith("API keys") ? InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)) : InputType.TYPE_CLASS_TEXT);
-        if (multiline) input.setMinLines(4);
-        new AlertDialog.Builder(this).setTitle(title).setView(input)
-            .setPositiveButton("Save",new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface dialog, int which) {
-                    callback.save(input.getText().toString());
-                }
-            })
-            .setNegativeButton("Cancel",null).show();
-    }
+    private void store() { if (screen.equals("edit")) ui.p.edit().putString(editKey, editor.getText().toString()).commit(); }
+    protected void onPause() { super.onPause(); store(); }
+    public void onBackPressed() { if (screen.length()==0) finish(); else { store(); show(""); } }
 }

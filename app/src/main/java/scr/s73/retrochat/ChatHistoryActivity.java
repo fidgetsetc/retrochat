@@ -32,112 +32,34 @@ public class ChatHistoryActivity extends Activity {
     private int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density+0.5f); }
 
     private void buildHome(){
-        ScrollView scroll=new ScrollView(this);
-        list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16),dp(12),dp(16),dp(20)); scroll.addView(list); setContentView(scroll);
-        TextView heading=new TextView(this); heading.setText("RetroChat");
-        heading.setTextSize(27); heading.setTypeface(null,1); heading.setTextColor(Color.BLACK);
-        heading.setPadding(dp(3),dp(8),dp(3),dp(14)); list.addView(heading);
-        LinearLayout actions=new LinearLayout(this);
-        Button compose=new Button(this); compose.setText("New chat");
-        compose.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-            startActivity(new Intent(ChatHistoryActivity.this,MainActivity.class));
-        }}); actions.addView(compose,new LinearLayout.LayoutParams(0,-2,1));
-        Button settings=new Button(this); settings.setText("Settings");
-        settings.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-            startActivity(new Intent(ChatHistoryActivity.this,SettingsActivity.class));
-        }}); actions.addView(settings,new LinearLayout.LayoutParams(0,-2,1));
-        list.addView(actions);
-        TextView label=new TextView(this); label.setText("Recent chats"); label.setTextSize(13);
-        label.setTypeface(null,1); label.setTextColor(Color.DKGRAY); label.setPadding(dp(4),dp(20),0,dp(8)); list.addView(label);
+        final Ui ui=new Ui(this);
+        LinearLayout root=new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(ui.bg());
+        root.addView(ui.bar("RetroChat","Settings",new View.OnClickListener(){ public void onClick(View v){
+            startActivity(new Intent(ChatHistoryActivity.this,SettingsActivity.class)); }},
+            "✎",new View.OnClickListener(){ public void onClick(View v){
+            startActivity(new Intent(ChatHistoryActivity.this,MainActivity.class)); }}));
+        ScrollView scroll=new ScrollView(this); list=new LinearLayout(this); list.setOrientation(1);
+        scroll.addView(list); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1)); setContentView(root);
         try { chats=new JSONArray(prefs.getString("saved_chats","[]")); } catch(Exception e){ chats=new JSONArray(); }
-        if(chats.length()==0){ TextView empty=new TextView(this); empty.setText("No chats yet. Start a conversation and it will appear here.");
-            empty.setTextSize(15); empty.setTextColor(Color.DKGRAY); empty.setPadding(dp(4),dp(8),dp(4),dp(8)); list.addView(empty); return; }
+        if(chats.length()==0){ TextView empty=ui.label("No chats yet.\nAdd an API key in Settings,\nthen tap the compose button.",14,0xFF808080);
+            empty.setGravity(android.view.Gravity.CENTER); empty.setPadding(0,ui.dp(36),0,0); list.addView(empty); return; }
         for(int i=0;i<chats.length();i++){
             final JSONObject chat=chats.optJSONObject(i); if(chat==null)continue;
-            final String id=chat.optString("id");
-            LinearLayout row=new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(8),dp(7),dp(4),dp(7));
-            TextView name=new TextView(this); name.setText(chat.optString("title","Untitled chat"));
-            name.setTextSize(16); name.setTextColor(Color.BLACK);
-            row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-            Button open=new Button(this); open.setText("Open");
-            open.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+            TextView row=ui.label(chat.optString("title","Untitled chat"),17,ui.text());
+            row.setSingleLine(true); row.setBackgroundColor(ui.card());
+            row.setPadding(ui.dp(14),ui.dp(13),ui.dp(14),ui.dp(13));
+            row.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
                 Intent intent=new Intent(ChatHistoryActivity.this,MainActivity.class);
                 intent.putExtra("history",chat.optJSONArray("messages").toString());
-                intent.putExtra("chat_id",id); intent.putExtra("chat_title",chat.optString("title","Chat"));
-                startActivity(intent);
-            }}); row.addView(open);
-            Button delete=new Button(this); delete.setText("×");
-            delete.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
+                intent.putExtra("chat_id",chat.optString("id")); intent.putExtra("chat_title",chat.optString("title","Chat"));
+                startActivity(intent); }});
+            row.setOnLongClickListener(new View.OnLongClickListener(){ public boolean onLongClick(View v){
                 new AlertDialog.Builder(ChatHistoryActivity.this).setTitle("Delete saved chat?")
-                    .setMessage(chat.optString("title","Untitled chat"))
                     .setNegativeButton("Cancel",null)
                     .setPositiveButton("Delete",new android.content.DialogInterface.OnClickListener(){
-                        public void onClick(android.content.DialogInterface d,int w){ removeChat(id); buildHome(); }
-                    }).show();
-            }}); row.addView(delete); list.addView(row);
-            View divider=new View(this); divider.setBackgroundColor(Color.LTGRAY);
-            list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        }
-    }
-
-    private void refresh(){
-        list.removeAllViews();
-        try { chats=new JSONArray(prefs.getString("saved_chats","[]")); }
-        catch(Exception e){ chats=new JSONArray(); }
-        TextView heading=new TextView(this);
-        heading.setText("Saved conversations");
-        heading.setTextSize(22);
-        heading.setTextColor(Color.BLACK);
-        heading.setPadding(4,8,4,14);
-        list.addView(heading);
-        if(chats.length()==0){
-            TextView empty=new TextView(this);
-            empty.setText("No saved chats yet. Conversations are saved automatically as you use RetroChat.");
-            empty.setTextSize(15);
-            empty.setTextColor(Color.DKGRAY);
-            list.addView(empty);
-            return;
-        }
-        for(int i=0;i<chats.length();i++){
-            final JSONObject chat=chats.optJSONObject(i);
-            if(chat==null)continue;
-            final String id=chat.optString("id");
-            LinearLayout row=new LinearLayout(this);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(4,5,4,5);
-            TextView name=new TextView(this);
-            name.setText(chat.optString("title","Untitled chat"));
-            name.setTextSize(16);
-            name.setTextColor(Color.BLACK);
-            row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-            Button open=new Button(this);
-            open.setText("Open");
-            open.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-                Intent result=new Intent();
-                result.putExtra("history",chat.optJSONArray("messages").toString());
-                result.putExtra("chat_id",id);
-                result.putExtra("chat_title",chat.optString("title","Chat"));
-                setResult(RESULT_OK,result);
-                finish();
-            }});
-            row.addView(open);
-            Button delete=new Button(this);
-            delete.setText("Delete");
-            delete.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-                new AlertDialog.Builder(ChatHistoryActivity.this).setTitle("Delete saved chat?")
-                    .setMessage(chat.optString("title","Untitled chat"))
-                    .setNegativeButton("Cancel",null)
-                    .setPositiveButton("Delete",new android.content.DialogInterface.OnClickListener(){
-                        public void onClick(android.content.DialogInterface d,int w){ removeChat(id); }
-                    }).show();
-            }});
-            row.addView(delete);
-            list.addView(row);
-            View divider=new View(this);
-            divider.setBackgroundColor(Color.LTGRAY);
-            list.addView(divider,new LinearLayout.LayoutParams(-1,1));
+                        public void onClick(android.content.DialogInterface d,int w){ removeChat(chat.optString("id")); }}).show();
+                return true; }});
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.bottomMargin=1; list.addView(row,lp);
         }
     }
 
@@ -149,6 +71,6 @@ public class ChatHistoryActivity extends Activity {
         }
         prefs.edit().putString("saved_chats",next.toString()).commit();
         chats=next;
-        refresh();
+        buildHome();
     }
 }

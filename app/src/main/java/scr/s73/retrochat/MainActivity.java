@@ -30,40 +30,11 @@ public class MainActivity extends Activity {
     private static final int CHATS_REQUEST = 41;
 
     private String pref(String k, String d) { return prefs.getString(k, d); }
-    private String provider() { return pref("provider", "OpenAI"); }
-    private String pvalue(String key, String fallback) { return pref(key + "_" + provider(), fallback); }
-    private String firstApiKey() {
-        String raw = pvalue("key", "");
-        String[] values = raw.split("\\r?\\n");
-        for (int i=0;i<values.length;i++) if (values[i].trim().length()>0) return values[i].trim();
-        return "";
-    }
-    private String nextApiKey() {
-        String[] values = pvalue("key", "").split("\\r?\\n");
-        java.util.ArrayList<String> valid = new java.util.ArrayList<String>();
-        for (int i=0;i<values.length;i++) if (values[i].trim().length()>0) valid.add(values[i].trim());
-        if (valid.size()==0) return "";
-        String indexKey = "key_index_" + provider();
-        int index = prefs.getInt(indexKey,0);
-        String selected = valid.get(index % valid.size());
-        prefs.edit().putInt(indexKey,(index+1)%valid.size()).commit();
-        return selected;
-    }
-    private int accent() {
-        int custom = prefs.getInt("accent_color",-1);
-        if (custom != -1) return custom;
-        String t = pref("theme", "Blue");
-        if ("Purple".equals(t)) return Color.rgb(126, 87, 194);
-        if ("Green".equals(t)) return Color.rgb(46, 125, 50);
-        if ("Sunset".equals(t)) return Color.rgb(230, 81, 0);
-        if ("Rose".equals(t)) return Color.rgb(194, 24, 91);
-        if ("Slate".equals(t)) return Color.rgb(69, 90, 100);
-        return Color.rgb(0, 122, 255);
-    }
-    private boolean dark() { return "Midnight".equals(pref("theme", "Blue")); }
-    private int surface() { return dark() ? Color.rgb(43,46,55) : Color.WHITE; }
-    private int background() { return dark() ? Color.rgb(25,27,33) : Color.rgb(242,243,247); }
-    private int textColor() { return dark() ? Color.WHITE : Color.rgb(35,35,40); }
+    private Ui ui() { return new Ui(this); }
+    private int accent() { return ui().accent(); }
+    private int surface() { return ui().card(); }
+    private int background() { return ui().bg(); }
+    private int textColor() { return ui().text(); }
 
     public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -84,34 +55,7 @@ public class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(background());
-        LinearLayout bar = new LinearLayout(this);
-        bar.setPadding(8,4,8,4);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(accent());
-        TextView title = new TextView(this);
-        title.setText("RetroChat");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(21);
-        title.setTypeface(null,1);
-        bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        Button chats = new Button(this);
-        chats.setText("Chats");
-        chats.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-            saveChat();
-            startActivityForResult(new Intent(MainActivity.this,ChatHistoryActivity.class),CHATS_REQUEST);
-        }});
-        bar.addView(chats);
-        Button fresh = new Button(this);
-        fresh.setText("New");
-        fresh.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){ newChat(); }});
-        bar.addView(fresh);
-        Button settings = new Button(this);
-        settings.setText("Settings");
-        settings.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){
-            startActivity(new Intent(MainActivity.this,SettingsActivity.class));
-        }});
-        bar.addView(settings);
-        root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        root.addView(ui().bar("Chat", "‹ Back", new View.OnClickListener(){ public void onClick(View v){ finish(); }}, "", null));
 
         scroll = new ScrollView(this);
         conversation = new LinearLayout(this);
@@ -131,6 +75,7 @@ public class MainActivity extends Activity {
                 .setMessage("Attachments are not implemented in this Android prototype yet.")
                 .setPositiveButton("OK",null).show();
         }});
+        plus.setTextSize(24); plus.setTextColor(accent()); plus.setBackgroundColor(0);
         bottom.addView(plus);
         composer = new EditText(this);
         composer.setHint("Message");
@@ -140,22 +85,28 @@ public class MainActivity extends Activity {
         send = new Button(this);
         send.setText("Send");
         send.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){ sendMessage(); }});
+        send.setTextColor(ui().style()==1 ? accent() : ui().on());
+        send.setBackgroundDrawable(ui().box(ui().style()==1 ? surface() : accent(), 8, ui().style()==0));
         bottom.addView(send);
         root.addView(bottom,new LinearLayout.LayoutParams(-1,-2));
         setContentView(root);
     }
 
-    private void welcome() { addBubble("Welcome to RetroChat.\\nOpen Settings to configure an API, or Chats to reopen a saved conversation.",false); }
+    private void welcome() { addBubble("Welcome to RetroChat.\\nOpen Settings to configure an API, or go back to reopen a saved chat.",false); }
     private void addBubble(String value, boolean mine) {
         TextView b = new TextView(this);
         b.setText(value);
         b.setTextSize(16);
         b.setPadding(13,10,13,10);
-        b.setTextColor(mine ? Color.WHITE : textColor());
-        b.setBackgroundColor(mine ? accent() : surface());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int)(getResources().getDisplayMetrics().widthPixels*.84),-2);
+        Ui u=ui();
+        b.setTextSize(15); b.setPadding(u.dp(12),u.dp(9),u.dp(12),u.dp(9));
+        b.setTextColor(mine ? u.on() : textColor());
+        int color = mine ? accent() : u.style()==1 && !u.dark() ? 0xFFE5E5EA : surface();
+        b.setBackgroundDrawable(u.box(color, u.style()==2 ? 2 : 16, u.style()==0));
+        b.setMaxWidth(u.dp(260));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2,-2);
         lp.gravity = mine ? Gravity.RIGHT : Gravity.LEFT;
-        lp.setMargins(3,4,3,7);
+        lp.setMargins(0,u.dp(4),0,u.dp(4));
         conversation.addView(b,lp);
         scroll.post(new Runnable(){ public void run(){ scroll.fullScroll(View.FOCUS_DOWN); }});
     }
@@ -214,9 +165,9 @@ public class MainActivity extends Activity {
         if(busy) return;
         final String prompt=composer.getText().toString().trim();
         if(prompt.length()==0) return;
-        if(firstApiKey().length()==0) {
+        if(Providers.tries(prefs).size()==0) {
             startActivity(new Intent(this,SettingsActivity.class));
-            Toast.makeText(this,"Add an API key in Settings first.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Add an API key and a model in Settings first.",1).show();
             return;
         }
         composer.setText("");
@@ -239,40 +190,22 @@ public class MainActivity extends Activity {
         } catch(Exception ignored) {}
     }
 
-    private String endpoint() {
-        String p=provider();
-        String fallback="https://api.openai.com/v1/chat/completions";
-        if("Google".equals(p)) fallback="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-        else if("OpenRouter".equals(p)) fallback="https://openrouter.ai/api/v1/chat/completions";
-        else if("Groq".equals(p)) fallback="https://api.groq.com/openai/v1/chat/completions";
-        else if("Mistral".equals(p)) fallback="https://api.mistral.ai/v1/chat/completions";
-        else if("Custom".equals(p)) fallback="";
-        return pvalue("endpoint",fallback);
-    }
-
     private void requestReply() {
         String answer = "No API keys are configured.";
-        String raw = pvalue("key", "");
-        String[] lines = raw.split("\\r?\\n");
-        java.util.ArrayList<String> keys = new java.util.ArrayList<String>();
-        for (int i=0;i<lines.length;i++) if(lines[i].trim().length()>0) keys.add(lines[i].trim());
-        if(keys.size()==0) {
-            final String result = answer;
-            handler.post(new Runnable(){ public void run(){
-                if(conversation.getChildCount()>0)conversation.removeViewAt(conversation.getChildCount()-1);
-                addBubble(result,false); busy=false; send.setEnabled(true);
-            }});
-            return;
-        }
-        int startIndex = prefs.getInt("key_index_" + provider(),0) % keys.size();
-        for(int attempt=0;attempt<keys.size();attempt++) {
-            String apiKey = keys.get((startIndex+attempt)%keys.size());
+        java.util.List<String[]> tries = Providers.tries(prefs);
+        int startIndex = tries.size()==0 ? 0 : prefs.getInt("last",0) % tries.size();
+        for(int attempt=0;attempt<tries.size();attempt++) {
+            int at=(startIndex+attempt)%tries.size();
+            String name=tries.get(at)[0], apiKey=tries.get(at)[1];
             HttpURLConnection c=null;
             try {
                 JSONObject body=new JSONObject();
-                body.put("model",pvalue("model","gpt-4o-mini"));
+                body.put("model",Providers.model(prefs,name));
                 JSONArray messages=new JSONArray();
                 String system=pref("system","");
+                if(prefs.getString("notes","").length()>0) system+="\nReference notes:\n"+prefs.getString("notes","");
+                if(prefs.getBoolean("memOn",false)) system+="\nKnown about the user:\n"+pref("memory","")+"\nIf the user shares a new lasting fact about themselves, end with <mem>the fact</mem>. Never store passwords or keys.";
+                if(prefs.getBoolean("devInfo",false)) system+="\nUser's device: "+android.os.Build.MODEL+", Android "+android.os.Build.VERSION.RELEASE+".";
                 if(system.length()>0){ JSONObject s=new JSONObject(); s.put("role","system"); s.put("content",system); messages.put(s); }
                 for(int i=0;i<history.length();i++) messages.put(history.getJSONObject(i));
                 body.put("messages",messages);
@@ -280,7 +213,7 @@ public class MainActivity extends Activity {
                 addNumber(body,"frequency_penalty"); addNumber(body,"presence_penalty");
                 String max=pref("max_tokens","");
                 if(max.length()>0) body.put("max_tokens",Integer.parseInt(max));
-                c=(HttpURLConnection)new URL(endpoint()).openConnection();
+                c=(HttpURLConnection)new URL(Providers.url(prefs,name)).openConnection();
                 c.setRequestMethod("POST");
                 c.setConnectTimeout(numberPref("connect_timeout",20000));
                 c.setReadTimeout(numberPref("read_timeout",60000));
@@ -305,12 +238,21 @@ public class MainActivity extends Activity {
                 if(code>=200&&code<300) {
                     answer=json.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
                     if(answer.length()>0) {
-                        prefs.edit().putInt("key_index_"+provider(),(startIndex+attempt+1)%keys.size()).commit();
+                        prefs.edit().putInt("last",at).commit();
                         break;
                     }
                 } else answer="Request failed (HTTP "+code+"): "+json.toString();
             } catch(Exception e) { answer="API error: "+e.getMessage(); }
             finally { if(c!=null)c.disconnect(); }
+        }
+        if(prefs.getBoolean("memOn",false)) {
+            java.util.regex.Matcher x=java.util.regex.Pattern.compile("(?s)<mem>(.*?)</mem>").matcher(answer);
+            String memory=pref("memory","");
+            while(x.find()) { String f=x.group(1).trim(); if(f.length()>0&&memory.indexOf(f)<0) memory+="- "+f+"\n"; }
+            if(memory.length()>4000) memory=memory.substring(memory.length()-4000);
+            prefs.edit().putString("memory",memory).commit();
+            answer=answer.replaceAll("(?s)<mem>.*?</mem>","").trim();
+            if(answer.length()==0) answer="Noted.";
         }
         final String result=answer;
         handler.post(new Runnable(){ public void run(){
@@ -332,11 +274,10 @@ public class MainActivity extends Activity {
     }
     protected void onResume(){
         super.onResume();
-        if(root!=null){
-            root.setBackgroundColor(background());
-            if(root.getChildCount()>0) root.getChildAt(0).setBackgroundColor(accent());
-            if(root.getChildCount()>2) root.getChildAt(2).setBackgroundColor(surface());
-            if(conversation!=null && history.length()>0) renderHistory();
+        if(root!=null && !busy){
+            String draft=composer.getText().toString();
+            buildUI(); composer.setText(draft);
+            if(history.length()>0) renderHistory(); else welcome();
         }
     }
     protected void onPause(){ super.onPause(); saveChat(); }
