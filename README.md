@@ -1,20 +1,16 @@
 # RetroChat
-Multi-provider AI chat for iOS 7–9 (armv7, iPhone 4s).
-
-## Build
-Push this folder to a GitHub repo (include `.github`). Open Actions > Build, then download the RetroChat artifact.
-
-## Install
-- Jailbroken: install the .deb, or the .ipa with AppSync Unified.
-- Not jailbroken: sign and sideload the .ipa with Sideloadly (free Apple ID signatures last 7 days).
-
-## Use
-Settings: paste keys (one per line). On any error the next key is tried, then the next provider.
-Tap a bubble to copy it; swipe a chat to delete it.
-Local knowledge is an SQLite database on the device (Documents/knowledge.db). Add, edit or swipe to delete notes in Settings.
-
-## Notes
-Keys are stored unencrypted in app preferences. TLS errors on iOS 9 can mean a server's root certificate is too new for the device.
-
-## Releases
-Each push to the default branch replaces the `rolling` pre-release with the new .ipa and .deb.
+RetroChat is an AI-generated AI frontend for legacy iOS (7-9 at this moment, older versions will later be supported).
+## Supported native AI APIs
+- Google AI Studio
+- OpenRouter
+- OpenAI
+- Anthropic
+- Groq
+- Mistral
+- Custom endpoint
+Free mode when toggled makes it easier to get just APIs that have known free plans. It isn't required, nor really needed.
+## Testing
+I only have one device to test this on, my iPhone 4s, running iOS 9.3.5.
+It is completely unknown whether this will work in other versions, so I'd like for others to test this in the future, if possible.
+## Possible Android support
+I have an Android 4.0 tablet and an Android 12 tablet (can also virtualize 11, 9.0 , 7.1, 5.1, and 4.2), so testing is TOTALLY possible!
