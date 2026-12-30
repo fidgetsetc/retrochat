@@ -11,7 +11,7 @@ Push this folder to a GitHub repo (include `.github`). Open Actions > Build, the
 ## Use
 Settings: paste keys (one per line). On any error the next key is tried, then the next provider.
 Tap a bubble to copy it; swipe a chat to delete it.
-To update knowledge remotely, set the URL to the raw link of Resources/knowledge.txt (public repo).
+Local knowledge is an SQLite database on the device (Documents/knowledge.db). Add, edit or swipe to delete notes in Settings.
 
 ## Notes
 Keys are stored unencrypted in app preferences. TLS errors on iOS 9 can mean a server's root certificate is too new for the device.

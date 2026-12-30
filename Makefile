@@ -5,4 +5,5 @@ APPLICATION_NAME = RetroChat
 RetroChat_FILES = main.m
 RetroChat_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
 RetroChat_FRAMEWORKS = UIKit CoreGraphics QuartzCore
+RetroChat_LIBRARIES = sqlite3
 include $(THEOS_MAKE_PATH)/application.mk

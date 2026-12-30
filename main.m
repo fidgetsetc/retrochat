@@ -1,4 +1,5 @@
 #import <UIKit/UIKit.h>
+#import <sqlite3.h>
 #define D [NSUserDefaults standardUserDefaults]
 #define RGB(r,g,b) [UIColor colorWithRed:r/255. green:g/255. blue:b/255. alpha:1]
 #define STYLE [D integerForKey:@"style"]
@@ -45,7 +46,43 @@ static void Theme(UINavigationController *n){
 static NSMutableArray *Chats;
 static NSString *ChatsPath(void){ return [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/chats.plist"]; }
 static void Save(void){ [Chats writeToFile:ChatsPath() atomically:YES]; }
-static NSString *Knowledge(void){ return [D stringForKey:@"knowledge"]?:[NSString stringWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"knowledge" ofType:@"txt"] encoding:NSUTF8StringEncoding error:nil]?:@""; }
+static sqlite3 *DB;
+static void Run(NSString *sql,NSString *arg){ sqlite3_stmt *q;
+  if(sqlite3_prepare_v2(DB,sql.UTF8String,-1,&q,NULL)!=SQLITE_OK) return;
+  if(arg) sqlite3_bind_text(q,1,arg.UTF8String,-1,SQLITE_TRANSIENT);
+  sqlite3_step(q); sqlite3_finalize(q); }
+static NSArray *Notes(void){ NSMutableArray *a=[NSMutableArray array]; sqlite3_stmt *q;
+  if(sqlite3_prepare_v2(DB,"SELECT id,text FROM notes ORDER BY id",-1,&q,NULL)!=SQLITE_OK) return a;
+  while(sqlite3_step(q)==SQLITE_ROW) [a addObject:@[@(sqlite3_column_int64(q,0)),[NSString stringWithUTF8String:(const char*)sqlite3_column_text(q,1)]?:@""]];
+  sqlite3_finalize(q); return a; }
+static void OpenDB(void){
+  NSString *path=[NSHomeDirectory() stringByAppendingPathComponent:@"Documents/knowledge.db"];
+  BOOL fresh=![[NSFileManager defaultManager] fileExistsAtPath:path];
+  sqlite3_open(path.UTF8String,&DB);
+  Run(@"CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,text TEXT)",nil);
+  if(!fresh) return;
+  NSString *seed=[NSString stringWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"knowledge" ofType:@"txt"] encoding:NSUTF8StringEncoding error:nil];
+  for(NSString *l in [seed componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) VALUES(?)",l); }
+static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; for(NSArray *n in Notes()) [s appendFormat:@"%@\n",n[1]]; return s; }
+
+@interface NotesList:UITableViewController<UIAlertViewDelegate> @end
+@implementation NotesList
+-(void)viewDidLoad{ [super viewDidLoad]; self.tableView.backgroundColor=BG();
+  self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(add)]; }
+-(void)ask:(NSInteger)ident text:(NSString*)t{
+  UIAlertView *a=[[UIAlertView alloc] initWithTitle:@"Note" message:nil delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Save",nil];
+  a.alertViewStyle=UIAlertViewStylePlainTextInput; a.tag=ident; [a textFieldAtIndex:0].text=t; [a show]; }
+-(void)add{ [self ask:0 text:@""]; }
+-(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{ NSString *t=[a textFieldAtIndex:0].text; if(i==a.cancelButtonIndex||!t.length) return;
+  if(a.tag) Run([NSString stringWithFormat:@"UPDATE notes SET text=? WHERE id=%ld",(long)a.tag],t); else Run(@"INSERT INTO notes(text) VALUES(?)",t);
+  [self.tableView reloadData]; }
+-(NSInteger)tableView:(UITableView*)t numberOfRowsInSection:(NSInteger)s{ return Notes().count; }
+-(UITableViewCell*)tableView:(UITableView*)t cellForRowAtIndexPath:(NSIndexPath*)i{ UITableViewCell *c=[UITableViewCell new];
+  c.textLabel.text=Notes()[i.row][1]; c.textLabel.font=[UIFont systemFontOfSize:14]; c.textLabel.numberOfLines=2; c.textLabel.textColor=Text(); c.backgroundColor=Card(); return c; }
+-(void)tableView:(UITableView*)t didSelectRowAtIndexPath:(NSIndexPath*)i{ [t deselectRowAtIndexPath:i animated:YES]; NSArray *n=Notes()[i.row]; [self ask:[n[0] integerValue] text:n[1]]; }
+-(void)tableView:(UITableView*)t commitEditingStyle:(UITableViewCellEditingStyle)s forRowAtIndexPath:(NSIndexPath*)i{
+  Run([NSString stringWithFormat:@"DELETE FROM notes WHERE id=%@",Notes()[i.row][0]],nil); [t reloadData]; }
+@end
 
 @interface Editor:UIViewController
 @property NSString *key;
@@ -54,7 +91,7 @@ static NSString *Knowledge(void){ return [D stringForKey:@"knowledge"]?:[NSStrin
 -(void)viewDidLoad{ [super viewDidLoad]; self.edgesForExtendedLayout=0;
   tv=[[UITextView alloc] initWithFrame:self.view.bounds]; tv.autoresizingMask=18; tv.font=[UIFont systemFontOfSize:15];
   tv.backgroundColor=Card(); tv.textColor=Text(); tv.autocorrectionType=UITextAutocorrectionTypeNo; tv.autocapitalizationType=0;
-  tv.text=[self.key isEqual:@"knowledge"]?Knowledge():[D stringForKey:self.key]; [self.view addSubview:tv];
+  tv.text=[D stringForKey:self.key]; [self.view addSubview:tv];
   tv.contentInset=UIEdgeInsetsMake(0,0,216,0); }
 -(void)viewWillDisappear:(BOOL)a{ [D setObject:tv.text forKey:self.key]; }
 @end
@@ -68,7 +105,7 @@ static NSString *Knowledge(void){ return [D stringForKey:@"knowledge"]?:[NSStrin
   if(!FREE) [models addObject:@[@"Custom endpoint URL",@"edit",@"customURL"]];
   rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Dark mode",@"switch",@"dark"],@[@"Design",@"cycle",@"style"],@[@"Accent colour",@"cycle",@"accent"]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
-    @[@"Local knowledge",@"edit",@"knowledge"],@[@"Knowledge update URL",@"edit",@"kURL"],@[@"Update knowledge now",@"fetch",@""]]];
+    @[@"Local knowledge",@"notes",@""]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
 }
 -(void)viewWillAppear:(BOOL)a{ [super viewWillAppear:a]; [self reload]; }
@@ -92,11 +129,7 @@ static NSString *Knowledge(void){ return [D stringForKey:@"knowledge"]?:[NSStrin
   NSArray *r=rows[i.section][i.row]; [t deselectRowAtIndexPath:i animated:YES];
   if([r[1] isEqual:@"cycle"]){ [D setInteger:([D integerForKey:r[2]]+1)%([r[2] isEqual:@"style"]?3:6) forKey:r[2]]; [self reload]; }
   else if([r[1] isEqual:@"edit"]){ Editor *e=[Editor new]; e.key=r[2]; e.title=r[0]; [self.navigationController pushViewController:e animated:YES]; }
-  else if([r[1] isEqual:@"fetch"]){ NSURL *u=[NSURL URLWithString:[D stringForKey:@"kURL"]?:@""]; if(!u.scheme) return;
-    [[[NSURLSession sharedSession] dataTaskWithURL:u completionHandler:^(NSData *d,NSURLResponse *res,NSError *e){
-      BOOL ok=d && [(NSHTTPURLResponse*)res statusCode]==200; NSString *s=ok?[[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding]:nil;
-      dispatch_async(dispatch_get_main_queue(),^{ if(s) [D setObject:s forKey:@"knowledge"];
-        [[[UIAlertView alloc] initWithTitle:s?@"Updated":@"Update failed" message:nil delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil] show]; }); }] resume]; }
+  else if([r[1] isEqual:@"notes"]){ NotesList *v=[NotesList new]; v.title=r[0]; [self.navigationController pushViewController:v animated:YES]; }
 }
 @end
 
@@ -193,12 +226,13 @@ static NSString *Knowledge(void){ return [D stringForKey:@"knowledge"]?:[NSStrin
 @end
 
 @interface App:UIResponder<UIApplicationDelegate>
-@property UIWindow *window;
+@property (nonatomic, strong) UIWindow *window;
 @end
 @implementation App
 -(BOOL)application:(UIApplication*)a didFinishLaunchingWithOptions:(NSDictionary*)o{
   [D registerDefaults:@{@"modelGoogle":@"gemini-3-flash-preview",@"modelOpenRouter":@"openrouter/free"}];
   Chats=(__bridge_transfer NSMutableArray*)CFPropertyListCreateDeepCopy(NULL,(__bridge CFPropertyListRef)([NSArray arrayWithContentsOfFile:ChatsPath()]?:@[]),kCFPropertyListMutableContainers);
+  OpenDB();
   self.window=[[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
   self.window.rootViewController=[[UINavigationController alloc] initWithRootViewController:[List new]];
   [self.window makeKeyAndVisible]; return YES;
