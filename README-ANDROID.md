@@ -17,6 +17,7 @@ The minimum SDK is an intended compatibility baseline, not proof of runtime comp
 - Dedicated Settings activity, separate from the conversation screen
 - Theme choices: Blue, Midnight, Purple, Green, Sunset, Rose, and Slate
 - Automatically saved conversations
+- Camera, photo and file attachments (images, text files, and PDFs on Android 5.0+)
 - Home screen showing recent chats, with new-chat and settings shortcuts
 - Per-provider API key, model, and endpoint settings
 - Provider presets: OpenAI, Google, OpenRouter, Groq, Mistral, and Custom
@@ -45,6 +46,7 @@ GitHub Actions builds an APK alongside the iOS packages for shared releases. Con
 ## Known limitations
 
 - No Android 2.0–4.4 device compatibility testing has been completed.
-- No attachments, streaming responses, or Markdown rendering yet.
+- No streaming responses or Markdown rendering yet.
+- PDF attachments need Android 5.0 or later.
 - Only one active conversation is shown at a time; saved chats can be reopened or deleted.
 - Old Android TLS support may prevent connections to current API hosts.
