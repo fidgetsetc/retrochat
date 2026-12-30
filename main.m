@@ -99,10 +99,10 @@ static NSArray *Notes(void){ NSMutableArray *a=[NSMutableArray array]; sqlite3_s
 static void OpenDB(void){
   if(sqlite3_open(DataPath(@"knowledge.db").UTF8String,&DB)!=SQLITE_OK) return;
   Run(@"CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,text TEXT)",nil);
-  if([D integerForKey:@"seed"]>=3) return;
+  if([D integerForKey:@"seed"]>=4) return;
   NSString *seed=[NSString stringWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"knowledge" ofType:@"txt"] encoding:NSUTF8StringEncoding error:nil];
   for(NSString *l in [seed componentsSeparatedByString:@"\n"]) if(l.length) Run(@"INSERT INTO notes(text) SELECT ?1 WHERE NOT EXISTS(SELECT 1 FROM notes WHERE text=?1)",l);
-  [D setInteger:3 forKey:@"seed"]; }
+  [D setInteger:4 forKey:@"seed"]; }
 static NSString *Knowledge(void){ NSMutableString *s=[NSMutableString string]; for(NSArray *n in Notes()) [s appendFormat:@"%@\n",n[1]]; return s; }
 
 @interface NotesList:UITableViewController<UIAlertViewDelegate> @end

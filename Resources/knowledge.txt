@@ -17,3 +17,9 @@ US emergencies: 911. Suicide and crisis lifeline: 988. Poison Control: 1-800-222
 Restart an iPhone with a Home button (iPhone 6s and earlier): hold Sleep/Wake and slide to power off. Force restart: hold Sleep/Wake and Home until the Apple logo.
 DFU mode on iPhone 6s and earlier: connected to a computer, hold Sleep/Wake and Home about 10 seconds, release Sleep/Wake, keep holding Home until the computer detects it. The screen stays black.
 On old iOS versions, many current apps and websites fail because they need newer iOS versions or newer security certificates.
+RetroChat Settings has Free mode, Theme, Accent colour, Provider retry order, API keys, models, memory, custom instructions, local knowledge and device info sharing.
+RetroChat tries providers in the retry order, and each provider's API keys from top to bottom. Free mode uses only Google and OpenRouter with preset models.
+RetroChat has an Android version whose Settings and interface follow the iOS design. Attachments are not available on Android yet.
+To back up or move RetroChat settings, use Export settings or Import settings at the bottom of Settings. The same file works on iOS and Android.
+An exported settings file includes API keys, memory and notes, but not chats. Choose Encrypted and a long password to protect it. A forgotten password cannot be recovered.
+On iOS, the settings file is retrochat-settings.json in the app's Documents folder. On Android, it is in the RetroChat folder in shared storage.
