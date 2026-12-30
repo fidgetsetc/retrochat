@@ -7,7 +7,7 @@
 #define STYLE [D integerForKey:@"style"]
 #define DARK [D boolForKey:@"dark"]
 #define FREE [D boolForKey:@"free"]
-#define VERSION @"1.1"
+#define VERSION @"1.2"
 
 static NSArray *Providers(void){
   NSArray *defaults=FREE?@[@"Google",@"OpenRouter"]:@[@"Google",@"OpenRouter",@"OpenAI",@"Anthropic",@"Groq",@"Mistral",@"Custom"];
@@ -252,7 +252,7 @@ static void ApplySettings(NSDictionary *s){
     done(d,[res isKindOfClass:[NSHTTPURLResponse class]]?[(NSHTTPURLResponse*)res statusCode]:0); }]; }
 -(void)check:(UIViewController*)from manual:(BOOL)manual{
   host=from; BOOL rolling=[D boolForKey:@"rolling"], deb=[[NSBundle mainBundle].bundlePath hasPrefix:@"/Applications/"];
-  NSString *api=[@"https://api.github.com/repos/fidgetsetc/retrochat/releases" stringByAppendingString:rolling?@"?per_page=20":@"/latest"];
+  NSString *api=@"https://api.github.com/repos/fidgetsetc/retrochat/releases?per_page=100";
   [self fetch:[NSURL URLWithString:api] then:^(NSData *d,NSInteger code){
     id j=code==200&&d?[NSJSONSerialization JSONObjectWithData:d options:0 error:nil]:nil;
     if([j isKindOfClass:[NSDictionary class]]) j=@[j];
@@ -260,7 +260,7 @@ static void ApplySettings(NSDictionary *s){
     long long best=BUILD_STAMP; NSString *found=nil;
     for(NSDictionary *r in j){
       NSString *body=[r[@"body"] isKindOfClass:[NSString class]]?r[@"body"]:@"";
-      NSRange at=[body rangeOfString:@"build-stamp: "]; if(at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
+      NSString *tag=[r[@"tag_name"] isKindOfClass:[NSString class]]?r[@"tag_name"]:@""; BOOL channelMatch=rolling?([tag hasPrefix:@"rolling-"]||[r[@"prerelease"] boolValue]):[tag hasPrefix:@"stable-v"];\n       NSRange at=[body rangeOfString:@"build-stamp: "]; if(!channelMatch||at.location==NSNotFound||[r[@"draft"] boolValue]) continue;
       long long stamp=[[body substringFromIndex:NSMaxRange(at)] longLongValue]; if(stamp<=best) continue;
       for(NSDictionary *f in r[@"assets"]){ NSString *u=f[@"browser_download_url"];
         if([u hasPrefix:REPO]&&[u hasSuffix:deb?@".deb":@".ipa"]){ found=u; best=stamp; } } }
