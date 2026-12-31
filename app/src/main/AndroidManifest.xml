@@ -8,6 +8,11 @@
         android:label="RetroChat"
         android:theme="@android:style/Theme.Light.NoTitleBar"
         android:allowBackup="false">
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="scr.s73.retrochat.apkprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <activity
             android:name=".SettingsActivity"
             android:label="Settings"
