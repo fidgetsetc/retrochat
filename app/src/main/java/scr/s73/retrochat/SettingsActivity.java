@@ -67,7 +67,7 @@ public class SettingsActivity extends Activity {
         TextView t = ui.label(on ? "ON" : "OFF", 13, on ? ui.on() : 0xFF555555);
         t.setGravity(Gravity.CENTER); t.setTypeface(null, 1); t.setMinWidth(ui.dp(68)); t.setMinHeight(ui.dp(28));
         t.setBackgroundDrawable(ui.box(on ? ui.accent() : 0xFFE5E5EA, 14, ui.style()==0));
-        row(title, t, new View.OnClickListener() { public void onClick(View v) { ui.p.edit().putBoolean(key, !on).commit(); show(""); if (key.equals("rolling")) Updater.check(SettingsActivity.this, true); } });
+        row(title, t, new View.OnClickListener() { public void onClick(View v) { ui.p.edit().putBoolean(key, !on).commit(); show(""); if (key.equals("rolling") || (key.equals("auto_update") && !on)) Updater.check(SettingsActivity.this, true); } });
     }
 
     private void main() {
@@ -91,6 +91,7 @@ public class SettingsActivity extends Activity {
         toggle("Share device info with AI", "devInfo");
         footer("Messages, notes and memory are sent to the AI provider you use.\n\nRetroChat by s73.scr");
         section("Updates");
+        toggle("Automatic updates", "auto_update");
         toggle("Rolling updates", "rolling");
         link("Check for updates", "", new View.OnClickListener() { public void onClick(View v) { Updater.check(SettingsActivity.this, true); } });
         footer("Stable checks manually published stable-v* tags. Rolling checks rolling builds. Changing channels checks the selected channel.");
