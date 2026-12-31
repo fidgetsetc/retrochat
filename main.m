@@ -302,7 +302,7 @@ static void ApplySettings(NSDictionary *s){
   rows=@[@[@[@"Free mode",@"switch",@"free"],@[@"Theme",@"theme",@""],@[@"Accent colour",@"color",@""] ,@[@"Provider retry order",@"edit",@"providerOrder"]],
     keys,models,@[@[@"Remember things about me",@"switch",@"memOn"],@[@"View / edit memory",@"edit",@"memory"],@[@"Custom instructions",@"edit",@"system"],
     @[@"Local knowledge",@"notes",@""],@[@"Share device info with AI",@"switch",@"devInfo"]],
-    @[@[@"Rolling updates",@"switch",@"rolling"],@[@"Check for updates",@"update",@""]],
+    @[@[@"Automatic updates",@"switch",@"auto_update"],@[@"Rolling updates",@"switch",@"rolling"],@[@"Check for updates",@"update",@""]],
     @[@[@"Export settings",@"export",@""],@[@"Import settings",@"import",@""]]];
   Theme(self.navigationController); self.tableView.backgroundView=nil; self.tableView.backgroundColor=BG(); [self.tableView reloadData];
 }
@@ -339,7 +339,7 @@ static void ApplySettings(NSDictionary *s){
       [D setObject:DefaultOpenRouterModel() forKey:@"modelOpenRouter"];
     }
   }
-  [self reload]; if([k isEqual:@"rolling"]) [[Updater shared] check:self manual:YES]; }
+  [self reload]; if([k isEqual:@"rolling"]) [[Updater shared] check:self manual:YES]; else if([k isEqual:@"auto_update"]&&s.on) [[Updater shared] check:self manual:NO]; }
 -(void)alertView:(UIAlertView*)a clickedButtonAtIndex:(NSInteger)i{
   if(a.tag==1){ if(i==1) [self ask:@"Set a password" tag:2 style:UIAlertViewStyleLoginAndPasswordInput]; else if(i==2) [self export:nil]; return; }
   if(a.tag){ if(i==a.cancelButtonIndex) return;
@@ -791,7 +791,7 @@ static NSArray *Pieces(NSString *s){
 }
 @end
 
-@interface List:UITableViewController @end
+@interface List:UITableViewController<UIAlertViewDelegate> @end
 @implementation List
 -(void)viewDidLoad{ [super viewDidLoad]; self.title=@"RetroChat";
   self.navigationItem.leftBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"Settings" style:UIBarButtonItemStylePlain target:self action:@selector(settings)];
@@ -801,7 +801,19 @@ static NSArray *Pieces(NSString *s){
   if(!Chats.count){ hint=[[UILabel alloc] initWithFrame:CGRectMake(0,0,self.view.bounds.size.width,120)]; hint.numberOfLines=0; hint.textAlignment=NSTextAlignmentCenter;
     hint.font=[UIFont systemFontOfSize:14]; hint.textColor=[UIColor grayColor]; hint.text=@"No chats yet.\nAdd an API key in Settings,\nthen tap the compose button."; }
   self.tableView.tableFooterView=hint?:[UIView new]; }
--(void)viewDidAppear:(BOOL)a{ [super viewDidAppear:a]; static BOOL checked; if(!checked&&BUILD_STAMP>0){ checked=YES; [[Updater shared] check:self manual:NO]; } }
+-(void)viewDidAppear:(BOOL)a{ [super viewDidAppear:a]; static BOOL checked; if(!checked&&BUILD_STAMP>0){ checked=YES;
+   if(![D objectForKey:@"auto_update"]){
+     UIAlertView *prompt=[[UIAlertView alloc] initWithTitle:@"Enable automatic updates?"
+       message:@"RetroChat can check for new versions whenever you open the app."
+       delegate:self cancelButtonTitle:@"No thanks" otherButtonTitles:@"Enable",nil];
+     prompt.tag=42; [prompt show];
+   } else if([D boolForKey:@"auto_update"]) [[Updater shared] check:self manual:NO];
+ } }
+-(void)alertView:(UIAlertView*)alert clickedButtonAtIndex:(NSInteger)index{
+ if(alert.tag==42){ BOOL enabled=(index!=alert.cancelButtonIndex); [D setBool:enabled forKey:@"auto_update"];
+   if(enabled) [[Updater shared] check:self manual:NO];
+ }
+}
 -(void)settings{ [self.navigationController pushViewController:[Settings new] animated:YES]; }
 -(void)open:(NSMutableDictionary*)d{ Chat *c=[Chat new]; c.chat=d; [self.navigationController pushViewController:c animated:YES]; }
 -(void)compose{ NSMutableDictionary *d=[@{@"title":@"New chat",@"messages":[NSMutableArray array]} mutableCopy]; [self open:d]; }
