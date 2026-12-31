@@ -66,9 +66,14 @@ class Updater {
                 InputStream in = open(url); OutputStream out = new FileOutputStream(file);
                 try { byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }
                 finally { in.close(); out.close(); }
+                final Uri apkUri = Uri.parse("content://" + a.getPackageName() + ".apkprovider/update.apk");
                 final Intent install = new Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(Uri.fromFile(file), "application/vnd.android.package-archive");
-                h.post(new Runnable() { public void run() { a.startActivity(install); }});
+                    .setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                h.post(new Runnable() { public void run() {
+                    try { a.startActivity(install); }
+                    catch (Exception e) { say(a, "Could not open package installer: " + e.getMessage()); browse(a); }
+                }});
             } catch (final Exception e) {
                 h.post(new Runnable() { public void run() { say(a, "Download failed: " + e.getMessage()); browse(a); }});
             }
