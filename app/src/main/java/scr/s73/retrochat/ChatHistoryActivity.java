@@ -25,7 +25,29 @@ public class ChatHistoryActivity extends Activity {
         list.setPadding(12,12,12,12);
         scroll.addView(list);
         setContentView(scroll);
-        if(state==null && Updater.installed(this)>0) Updater.check(this,false);
+        if(state==null) configureAutoUpdates();
+    }
+
+    private void configureAutoUpdates() {
+        if (!prefs.contains("auto_update")) {
+            new AlertDialog.Builder(this)
+                .setTitle("Enable automatic updates?")
+                .setMessage("RetroChat can check for new versions whenever you open the app.")
+                .setNegativeButton("No thanks", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        prefs.edit().putBoolean("auto_update", false).commit();
+                    }
+                })
+                .setPositiveButton("Enable", new android.content.DialogInterface.OnClickListener() {
+                    public void onClick(android.content.DialogInterface d, int w) {
+                        prefs.edit().putBoolean("auto_update", true).commit();
+                        if (Updater.installed(ChatHistoryActivity.this)>0)
+                            Updater.check(ChatHistoryActivity.this, false);
+                    }
+                }).show();
+        } else if (prefs.getBoolean("auto_update", false) && Updater.installed(this)>0) {
+            Updater.check(this, false);
+        }
     }
 
     protected void onResume(){ super.onResume(); if(prefs!=null) buildHome(); }
